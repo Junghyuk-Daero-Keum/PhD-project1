@@ -13,7 +13,7 @@ outDir <- "1_refine_reptile_population_time_series/"
 
 if(!dir.exists(outDir)) dir.create(outDir)
 
-sink(paste0(outDir,"log.txt"))
+# sink(paste0(outDir,"log.txt"))
 
 t.start <- Sys.time()
 
@@ -81,5 +81,6 @@ LPD <- LPD %>%
 # Before merging, citations in both datasets were manually checked to filter out any overlaps.
 # No overlap was found.
 
+# sink()
 
 
