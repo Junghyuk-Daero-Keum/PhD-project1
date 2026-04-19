@@ -1,5 +1,16 @@
-0_data/
-*.csv
-*.txt
-.Rproj.user/
+# R
+.Rproj.user
 .Rhistory
+.RData
+.Ruserdata
+*.rds
+
+# Data 
+*.docx
+~$*
+*.tmp
+*.csv
+*.xlsx
+
+# Folders (including script results)
+*/
