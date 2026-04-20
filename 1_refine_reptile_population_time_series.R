@@ -13,7 +13,7 @@ outDir <- "1_refine_reptile_population_time_series/"
 
 if(!dir.exists(outDir)) dir.create(outDir)
 
-# sink(paste0(outDir,"log.txt"))
+sink(paste0(outDir,"log.txt"))
 
 t.start <- Sys.time()
 
@@ -41,7 +41,21 @@ biotime_allrawdata <- biotime_allrawdata %>% filter(STUDY_ID == '275'|STUDY_ID =
 
 # Read in and subset "species" file to only contain reptiles 
 # For some species, class is 'Squamata' and not 'Reptilia' which is an obvious error.
+# Fix it
 biotime_species <- read_csv(paste0(dataDir, "species.csv"))
+
+biotime_species <- biotime_species %>%
+  mutate(
+    order = case_when(
+      class == "Squamata" & is.na(order) ~ "Squamata",
+      TRUE ~ order
+    ),
+    class = case_when(
+      class == "Squamata" ~ "Reptilia",
+      TRUE ~ class
+    )
+  )
+
 biotime_species <- biotime_species %>% filter(class == 'Reptilia'|class == 'Squamata')
 
 # Currently, some of the species in "biotime_allrawdata" are amphibians. Inner join with "biotime_species" to remove those species.
@@ -76,12 +90,199 @@ LPD <- LPD %>%
 LPD <- LPD %>%
   mutate(Dataset="LPD")
 
+# Change NULL (character) into NA
+LPD <- LPD %>%
+  mutate(across(everything(), ~ ifelse(. == "NULL", NA, .)))
+
+# Change year columns into numbers
+LPD <- LPD %>%
+  mutate(across(`1950`:`2020`, as.numeric))
+
+# Pivot long
+LPD <- LPD %>%
+  pivot_longer(
+    cols = `1950`:`2020`,
+    names_to = "Year",
+    values_to = "Abundance",
+    names_transform = list(Year = as.integer)
+  )
+
 
 # Merge two datasets
 # Before merging, citations in both datasets were manually checked to filter out any overlaps.
 # No overlap was found.
 
+# Check column name / type
+biotime <- biotime %>%
+  rename(
+    Abundance = ABUNDANCE,
+    Latitude = LATITUDE,
+    Longitude = LONGITUDE,
+    Year = YEAR,
+    Genus = GENUS,
+    Binomial = valid_name,
+    Family = family,
+    Order = order,
+    Class = class,
+    Citation = STUDY_ID
+    )
 
-# sink()
+sapply(biotime, class)
+sapply(LPD, class)
+
+biotime <- biotime %>%
+  mutate(Citation = as.character(Citation))
+
+# Fusion!
+LPD_biotime <- bind_rows(LPD, biotime)
+
+# Organise column order
+LPD_biotime <- LPD_biotime %>%
+  select(Dataset, Citation, Latitude, Longitude, Location, Year, Class, Order, Family, Genus, Species, Subspecies, Common_name, Binomial, Abundance)
+
+# Some records in the dataframe share the same year, coordinate, species (i.e., multiple records for same population in same year). 
+# Average them so each population has one population size value per year.
+LPD_biotime %>%
+       filter(!is.na(Abundance)) %>%
+       group_by(across(-Abundance)) %>%
+       filter(n() > 1) %>%
+       n_groups()
+
+LPD_biotime <- LPD_biotime %>%
+  group_by(Dataset, Citation, Latitude, Longitude, Location, Year, 
+           Class, Order, Family, Genus, Species, Subspecies, 
+           Common_name, Binomial) %>%
+  summarise(
+    Abundance = if (all(is.na(Abundance))) NA_real_ else mean(Abundance, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+# Remove time-series with only 1 year observation
+LPD_biotime <- LPD_biotime %>%
+  group_by(Dataset, Citation, Binomial, Latitude, Longitude, Location, Subspecies) %>%
+  filter(n_distinct(Year) > 1) %>%
+  ungroup()
+
+# Add time series ID
+LPD_biotime <- LPD_biotime %>%
+  group_by(Dataset, Citation, Binomial, Latitude, Longitude, Location, Subspecies) %>%
+  mutate(Time_series_id = cur_group_id()) %>%
+  ungroup() %>%
+  relocate(Time_series_id)
+
+
+# Match taxonomy 
+
+# The reptile database
+rdb <- read_csv(paste0(dataDir, "reptile_checklist_2026_01.csv"))
+rdb <- rdb %>%
+  select(Species, sp_id)
+
+LPD_biotime <- LPD_biotime %>% left_join(rdb, by = c("Binomial" = "Species"))
+LPD_biotime <- LPD_biotime %>% 
+  mutate(rdb_binomial = if_else(is.na(sp_id), NA_character_, Binomial),
+         .before = sp_id)
+LPD_biotime <- LPD_biotime %>% rename(rdb_id = sp_id)
+
+missing_species <- LPD_biotime %>% 
+  filter(is.na(rdb_binomial)) %>% 
+  distinct(Binomial)
+
+# Remove unusual rows and manually match unmatched species against The reptile database
+LPD_biotime <- LPD_biotime %>%
+  filter(str_detect(Binomial, " "))
+LPD_biotime <- LPD_biotime %>%
+  filter(!str_detect(Binomial, "\\s+spp?\\.?$"))
+LPD_biotime <- LPD_biotime %>%
+  filter(Binomial != "Phalcoboenus chimango")
+
+LPD_biotime <- LPD_biotime %>%
+  mutate(rdb_binomial = case_when(
+    Binomial == "Chrysemys picta-marginata"   ~ "Chrysemys picta",
+    Binomial == "Emys blandingii"              ~ "Emydoidea blandingii",
+    Binomial == "Elaphe emoryi"                ~ "Pantherophis emoryi",
+    Binomial == "Neelaps bimaculatus"          ~ "Narophis bimaculatus",
+    Binomial == "Neelaps calonotus"            ~ "Neelaps calonotos",
+    Binomial == "Ctenotus lesueurii"           ~ "Ctenotus australis",
+    Binomial == "Lucasium stenodactylum"       ~ "Lucasium stenodactylus",
+    Binomial == "Taeniophallus occipitalis"    ~ "Adelphostigma occipitalis",
+    Binomial == "Apostolepis aff. lineata"     ~ "Apostolepis lineata",
+    Binomial == "Ameivula cf. ocellifer"       ~ "Ameivula ocellifera",
+    Binomial == "Thamnodynastes strigatus"     ~ "Mesotes strigatus",
+    Binomial == "Thamnodynastes hypoconia"     ~ "Dryophylax hypoconia",
+    Binomial == "Tropidodipsas sartorii"       ~ "Geophis sartorii",
+    Binomial == "Rena dissecta"                ~ "Rena dulcis",
+    Binomial == "Geochelone gigantea"          ~ "Aldabrachelys gigantea",
+    Binomial == "Ocadia sinensis"              ~ "Mauremys sinensis",
+    Binomial == "Crocodylus johnsoni"          ~ "Crocodylus johnstoni",
+    Binomial == "Kachuga trivittata"           ~ "Batagur trivittata",
+    Binomial == "Callagur borneoensis"         ~ "Batagur borneoensis",
+    Binomial == "Homopus signatus"             ~ "Chersobius signatus",
+    Binomial == "Geochelone yniphora"          ~ "Astrochelys yniphora",
+    Binomial == "Liodytes pygaea"              ~ "Seminatrix pygaea",
+    Binomial == "Lygosoma bowringii"           ~ "Subdoluseps bowringii",
+    TRUE ~ rdb_binomial   
+  ))
+
+LPD_biotime <- LPD_biotime %>%
+  left_join(rdb, 
+            by = c("rdb_binomial" = "Species")) %>%
+  mutate(rdb_id = coalesce(sp_id, rdb_id)) %>%
+  select(-sp_id)
+
+LPD_biotime <- LPD_biotime %>%
+  relocate(Abundance, .after = last_col())
+
+# Check for species that were unified after taxonomy matching 
+merge_candidates <- LPD_biotime %>%
+  group_by(Dataset, Citation, Latitude, Longitude, Location, 
+           Subspecies, Year, rdb_binomial) %>%
+  filter(n_distinct(Binomial) > 1) %>%
+  ungroup()
+
+nrow(merge_candidates)
+
+
+# Calculate lambda from consecutive year pairs
+LPD_biotime <- LPD_biotime %>%
+  arrange(Time_series_id, Year) %>%
+  group_by(Time_series_id) %>%
+  mutate(
+    Abundance_prev = lag(Abundance),
+    Year_prev = lag(Year),
+    Lambda = if_else(
+      (Year - Year_prev == 1) &
+        !is.na(Abundance) & !is.na(Abundance_prev) &
+        Abundance != 0 & Abundance_prev != 0 &
+        Abundance != 1 & Abundance_prev != 1,
+      log10(Abundance / Abundance_prev),
+      NA_real_
+    )
+  ) %>%
+  ungroup() %>%
+  select(-Abundance_prev, -Year_prev)
+
+LPD_biotime <- LPD_biotime %>%
+  drop_na(Lambda)
+LPD_biotime <- LPD_biotime %>%
+  select(-Abundance)
+
+# Check lambda distribution
+ggplot(LPD_biotime, aes(x = Lambda)) +
+  geom_histogram(bins = 50, fill = "steelblue", color = "white") +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "red") +
+  coord_cartesian(xlim = c(-1, 1)) +
+  labs(x = NULL, y = NULL) +
+  theme_minimal()
+
+# Save prepared data
+saveRDS(object = LPD_biotime, file = paste0(outDir, "LPD_biotime.rds"))
+rm(list = ls())
+
+t.end <- Sys.time()
+
+print(round(t.end - t.start,0))
+
+sink()
 
 
