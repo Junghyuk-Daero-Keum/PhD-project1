@@ -275,9 +275,8 @@ ggplot(LPD_biotime, aes(x = Lambda)) +
   labs(x = NULL, y = NULL) +
   theme_minimal()
 
-# Save prepared data
+# Save prepared data & clean up
 saveRDS(object = LPD_biotime, file = paste0(outDir, "LPD_biotime.rds"))
-rm(list = ls())
 
 t.end <- Sys.time()
 
@@ -285,4 +284,4 @@ print(round(t.end - t.start,0))
 
 sink()
 
-
+rm(list = ls())
