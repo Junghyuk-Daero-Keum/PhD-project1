@@ -21,7 +21,6 @@ print(t.start)
 
 # load required libraries
 library(tidyverse)
-library(rgbif)
 
 sessionInfo()
 
