@@ -4,10 +4,9 @@
 #                                                          #
 ##%######################################################%##
 
-# This script takes the Living Planet Index (hereafter LPD) and the BioTIME database, selects those entries for
-# reptiles, and organises the data for analyses.
+# This script calculates ΔAmax and ΔAmin for every location on the dataset (i.e., LPD_biotime).
 
-# Directories
+# Directories.
 dataDir <- "0_data/"
 inDir <- "1_refine_reptile_population_time_series/"
 outDir <- "2_calculate_amax_amin/"
@@ -20,31 +19,30 @@ t.start <- Sys.time()
 
 print(t.start)
 
-# Load required libraries
+# Load required libraries.
 library(tidyverse)
 library(ncdf4)
 
 sessionInfo()
 
-# Read in LPD_biotime
+# Read in LPD_biotime.
 LPD_biotime <- read_rds(paste0(inDir, "LPD_biotime.rds"))
 
-# Identify distinct coordinates in LPD_biotime 
+# Identify distinct coordinates in LPD_biotime. 
 LPD_biotime <- LPD_biotime %>%
   group_by(Latitude, Longitude) %>%
   mutate(Coordinate = cur_group_id()) %>%
   ungroup() %>%
   relocate(Coordinate, .before = Latitude)
 
-# Climate data available from 1979 onwards; remove records requiring earlier data
+# Climate data available from 1979 onwards; remove records requiring earlier data.
 LPD_biotime <- LPD_biotime %>%
   filter(Year >= 1983) 
 
 
-# CPC Global Unified Temperature: grid match & retrieval
+# CPC Global Unified Temperature: grid match & retrieval.
 
-# CPC grid parameters (0.5 x 0.5 degree)
-# Lat: 89.75N to 89.75S (360 points), Lon: 0.25E to 359.75E (720 points)
+# CPC grid parameters (0.5 x 0.5 degree).
 cpc_lat <- seq(89.75, -89.75, by = -0.5)
 cpc_lon <- seq(0.25, 359.75, by = 0.5)
 cpc_years <- 1979:2021
@@ -54,7 +52,7 @@ tmin_dir <- paste0(dataDir, "tmin/")
 if (!dir.exists(tmax_dir)) dir.create(tmax_dir)
 if (!dir.exists(tmin_dir)) dir.create(tmin_dir)
 
-# Download CPC NetCDF files (skip if already present)
+# Download CPC NetCDF files (skip if already present).
 options(timeout = 300)
 for (var in c("tmax", "tmin")) {
   var_dir <- paste0(dataDir, var, "/")
@@ -69,19 +67,7 @@ for (var in c("tmax", "tmin")) {
 }
 cat("All CPC files ready.\n")
 
-# Official missing dates (24 dates, yyyymmdd)
-# Source: https://psl.noaa.gov/data/gridded/data.cpc.globaltemp.html
-official_missing <- as.Date(c(
-  "1981-01-01", "1981-01-02",
-  "1983-04-26", "1983-04-27", "1983-04-28", "1983-04-29", "1983-04-30",
-  "1984-01-07",
-  "1985-01-01", "1985-01-07", "1985-01-08", "1985-01-12", "1985-01-13",
-  "1985-01-16", "1985-01-19", "1985-02-06", "1985-07-17", "1985-08-10",
-  "1986-01-04", "1986-03-28", "1986-09-20", "1986-11-14", "1986-11-21",
-  "1992-07-31"
-))
-
-# Transform LPD_biotime coordinates to CPC grid cells
+# Transform LPD_biotime coordinates to CPC grid cells.
 coords <- LPD_biotime %>%
   distinct(Coordinate, Latitude, Longitude) %>%
   mutate(
@@ -92,7 +78,7 @@ coords <- LPD_biotime %>%
     grid_lon = cpc_lon[lon_idx]
   )
 
-# Build land mask & validate grid cells
+# Build land mask & validate grid cells.
 # Read one time slice (Jul 13; My birth day) from every year.
 # A cell is "land" only if it has valid data in ALL years.
 cat("Building land mask...\n")
@@ -151,7 +137,7 @@ cat(sprintf("  Valid: %d | Reassigned: %d | Dropped: %d\n",
             nrow(coords), sum(coords$reassigned), nrow(dropped_coords)))
 
 
-# Read tmax & tmin from local NetCDF files
+# Read tmax & tmin from local NetCDF files.
 unique_cells <- coords %>% distinct(lat_idx, lon_idx)
 cat(sprintf("Reading CPC data for %d unique grid cells across %d years...\n",
             nrow(unique_cells), length(cpc_years)))
@@ -167,7 +153,7 @@ for (yi in seq_along(cpc_years)) {
   ndays <- nc_tmax$dim$time$len
   dates <- seq(as.Date(paste0(y, "-01-01")), by = "day", length.out = ndays)
 
-  # Read entire grid at once from local file, then subset in R
+  # Read entire grid at once from local file, then subset in R.
   tmax_all <- ncvar_get(nc_tmax, "tmax")
   tmin_all <- ncvar_get(nc_tmin, "tmin")
   nc_close(nc_tmax)
@@ -196,12 +182,60 @@ for (yi in seq_along(cpc_years)) {
 
 cpc_data <- bind_rows(cpc_list)
 
-# Remove Feb 29 (leap days)
+# Remove Feb 29 (leap days).
 cpc_data <- cpc_data %>%
   filter(!(month(date) == 2 & day(date) == 29))
 
 
-# Linear imputation for official missing dates 
+# Official missing dates from website (24 dates, yyyymmdd).
+official_missing <- as.Date(c(
+  "1981-01-01", "1981-01-02",
+  "1983-04-26", "1983-04-27", "1983-04-28", "1983-04-29", "1983-04-30",
+  "1984-01-07",
+  "1985-01-01", "1985-01-07", "1985-01-08", "1985-01-12", "1985-01-13",
+  "1985-01-16", "1985-01-19", "1985-02-06", "1985-07-17", "1985-08-10",
+  "1986-01-04", "1986-03-28", "1986-09-20", "1986-11-14", "1986-11-21",
+  "1992-07-31"
+))
+
+# Check missing-dates.
+cat("\n=== Missing-data diagnostic (pre-imputation) ===\n")
+
+missing_rows <- cpc_data %>% filter(is.na(tmax) | is.na(tmin))
+na_tmax <- sum(is.na(missing_rows$tmax))
+na_tmin <- sum(is.na(missing_rows$tmin))
+official_tmax <- sum(is.na(missing_rows$tmax) & (missing_rows$date %in% official_missing))
+official_tmin <- sum(is.na(missing_rows$tmin) & (missing_rows$date %in% official_missing))
+extra_tmax <- na_tmax - official_tmax
+extra_tmin <- na_tmin - official_tmin
+
+cat(sprintf("  NAs -- tmax: %d (official: %d, additional: %d)\n",
+            na_tmax, official_tmax, extra_tmax))
+cat(sprintf("  NAs -- tmin: %d (official: %d, additional: %d)\n",
+            na_tmin, official_tmin, extra_tmin))
+
+additional_dates <- missing_rows %>%
+  filter(!(date %in% official_missing)) %>%
+  distinct(date) %>%
+  arrange(date) %>%
+  pull(date)
+
+if (length(additional_dates) > 0) {
+  gap    <- as.integer(c(1, diff(additional_dates)))
+  run_id <- cumsum(gap != 1)
+  run_len <- tapply(additional_dates, run_id, length)
+  run_start <- as.Date(tapply(additional_dates, run_id, min), origin = "1970-01-01")
+  run_end   <- as.Date(tapply(additional_dates, run_id, max), origin = "1970-01-01")
+  longest <- which.max(run_len)
+  cat(sprintf("  Longest additional-only run: %d day(s) from %s to %s\n",
+              run_len[longest], run_start[longest], run_end[longest]))
+} else {
+  cat("  No additional missing beyond official dates.\n")
+}
+cat("=== End diagnostic ===\n\n")
+
+
+# Linear imputation for missing dates.
 cat("Applying linear imputation for 24 official missing dates...\n")
 
 cpc_data <- cpc_data %>%
@@ -216,9 +250,9 @@ cpc_data <- cpc_data %>%
   ungroup()
 
 
-# Calculate ΔAmax and ΔAmin
+# Calculate ΔAmax and ΔAmin.
 
-# Annual mean tmax/tmin per grid cell
+# Annual mean tmax/tmin per grid cell.
 annual_means <- cpc_data %>%
   mutate(year = year(date)) %>%
   group_by(lat_idx, lon_idx, year) %>%
@@ -228,7 +262,7 @@ annual_means <- cpc_data %>%
     .groups = "drop"
   )
 
-# Baseline period (1980-1999): mean and SD of annual means
+# Baseline period (1980-1999): mean and SD of annual means.
 baseline <- annual_means %>%
   filter(year >= 1980, year <= 1999) %>%
   group_by(lat_idx, lon_idx) %>%
@@ -240,29 +274,29 @@ baseline <- annual_means %>%
     .groups = "drop"
   )
 
-# Join grid info to LPD_biotime
+# Join grid info to LPD_biotime.
 LPD_biotime <- LPD_biotime %>%
   left_join(coords %>% select(Coordinate, lat_idx, lon_idx), by = "Coordinate")
 
-# Join annual mean for Year (2nd year of consecutive pair)
+# Join annual mean for Year (2nd year of consecutive pair).
 LPD_biotime <- LPD_biotime %>%
   left_join(annual_means, by = c("lat_idx", "lon_idx", "Year" = "year")) %>%
   rename(mean_tmax_now = mean_tmax, mean_tmin_now = mean_tmin)
 
-# Join annual mean for Year - 4
+# Join annual mean for Year - 4.
 LPD_biotime <- LPD_biotime %>%
   mutate(year_minus4 = Year - 4L) %>%
   left_join(annual_means, by = c("lat_idx", "lon_idx", "year_minus4" = "year")) %>%
   rename(mean_tmax_prev = mean_tmax, mean_tmin_prev = mean_tmin) %>%
   select(-year_minus4)
 
-# Join baseline SD
+# Join baseline SD.
 LPD_biotime <- LPD_biotime %>%
   left_join(baseline %>% select(lat_idx, lon_idx, baseline_sd_tmax, baseline_sd_tmin),
             by = c("lat_idx", "lon_idx"))
 
-# ΔAmax = (mean_tmax_Year - mean_tmax_(Year-4)) / SD / 4
-# ΔAmin = (mean_tmin_Year - mean_tmin_(Year-4)) / SD / 4
+# ΔAmax = (mean_tmax_Year - mean_tmax_(Year-4)) / SD / 4.
+# ΔAmin = (mean_tmin_Year - mean_tmin_(Year-4)) / SD / 4.
 LPD_biotime <- LPD_biotime %>%
   mutate(
     ΔAmax = (mean_tmax_now - mean_tmax_prev) / baseline_sd_tmax / 4,
@@ -272,8 +306,10 @@ LPD_biotime <- LPD_biotime %>%
          -baseline_sd_tmax, -baseline_sd_tmin, -lat_idx, -lon_idx) %>%
   filter(!is.na(ΔAmax), !is.na(ΔAmin))
 
-# Save prepared data & clean up
+# Save prepared data & clean up.
 saveRDS(object = LPD_biotime, file = paste0(outDir, "LPD_biotime.rds"))
+saveRDS(object = coords,   file = paste0(outDir, "coords.rds"))
+saveRDS(object = cpc_data, file = paste0(outDir, "cpc_data.rds"))
 
 t.end <- Sys.time()
 

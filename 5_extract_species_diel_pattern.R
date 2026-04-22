@@ -1,0 +1,95 @@
+##%######################################################%##
+#                                                          #
+####           Extract species diel pattern             ####
+#                                                          #
+##%######################################################%##
+
+# This script extracts diel pattern for each species.
+
+# Directories.
+dataDir <- "0_data/"
+inDir_non  <- "3_calculate_extreme_climate_event_non-tropic/"
+inDir_tropic <- "4_calculate_extreme_climate_event_tropic/"
+outDir  <- "5_extract_species_diel_pattern/"
+
+if (!dir.exists(outDir)) dir.create(outDir)
+
+sink(paste0(outDir, "log.txt"))
+
+t.start <- Sys.time()
+print(t.start)
+
+# Load required libraries.
+library(tidyverse)
+
+sessionInfo()
+
+
+# Read required data.
+LPD_biotime_non    <- read_rds(paste0(inDir_non,    "LPD_biotime_non.rds"))
+LPD_biotime_tropic <- read_rds(paste0(inDir_tropic, "LPD_biotime_tropic.rds"))
+
+squambase <- read.csv(paste0(dataDir, "Supplementary_Table_S1_-_squamBase1.csv"))
+# ReptTraits header contains non-ASCII (e.g., "degrees C"), so use latin1.
+repttrait <- read.csv(paste0(dataDir, "ReptTraits dataset v1-2.csv"),
+                      fileEncoding = "latin1")
+
+
+# Build a diel-pattern lookup table.
+sb <- squambase %>%
+  select(Binomial = Species.name..Binomial., Activity_time = Activity.time) %>%
+  filter(Activity_time %in% c("Diurnal", "Nocturnal")) %>%
+  distinct(Binomial, .keep_all = TRUE)
+
+rt <- repttrait %>%
+  select(Binomial = Species, Activity_time = Active.time) %>%
+  filter(Activity_time %in% c("Diurnal", "Nocturnal")) %>%
+  distinct(Binomial, .keep_all = TRUE)
+
+diel_lookup <- full_join(sb, rt, by = "Binomial",
+                         suffix = c("_sb", "_rt")) %>%
+  mutate(Activity_time = coalesce(Activity_time_sb, Activity_time_rt)) %>%
+  select(Binomial, Activity_time)
+
+
+# Attach diel pattern to each LPD_biotime subset.
+LPD_biotime_non    <- LPD_biotime_non    %>% left_join(diel_lookup, by = "Binomial")
+LPD_biotime_tropic <- LPD_biotime_tropic %>% left_join(diel_lookup, by = "Binomial")
+
+
+# Report diel-pattern coverage.
+cat("\nNon-tropical Activity_time:\n")
+print(table(LPD_biotime_non$Activity_time, useNA = "ifany"))
+
+cat("\nTropical Activity_time:\n")
+print(table(LPD_biotime_tropic$Activity_time, useNA = "ifany"))
+
+
+# Check coverage summary across both subsets.
+summary_tbl <- bind_rows(
+  "Non-tropical" = LPD_biotime_non    %>% count(Activity_time),
+  "Tropical"     = LPD_biotime_tropic %>% count(Activity_time),
+  .id = "Region"
+) %>%
+  mutate(Activity_time = replace_na(Activity_time, "NA")) %>%
+  pivot_wider(names_from = Activity_time, values_from = n, values_fill = 0) %>%
+  mutate(Coverage = sprintf("%.1f%%",
+                            (Diurnal + Nocturnal) /
+                              (Diurnal + Nocturnal + `NA`) * 100)) %>%
+  select(Region, Diurnal, Nocturnal, `NA`, Coverage)
+
+cat("\nDiel-pattern coverage summary:\n")
+print(summary_tbl)
+
+
+# Save prepared data & clean up.
+saveRDS(LPD_biotime_non,    file = paste0(outDir, "LPD_biotime_non.rds"))
+saveRDS(LPD_biotime_tropic, file = paste0(outDir, "LPD_biotime_tropic.rds"))
+
+t.end <- Sys.time()
+
+print(round(t.end - t.start, 0))
+
+sink()
+
+rm(list = ls())

@@ -7,7 +7,7 @@
 # This script takes the Living Planet Index (hereafter LPD) and the BioTIME database, selects those entries for
 # reptiles, and organises the data for analyses.
 
-# Directories
+# Directories.
 dataDir <- "0_data/"
 outDir <- "1_refine_reptile_population_time_series/"
 
@@ -19,26 +19,26 @@ t.start <- Sys.time()
 
 print(t.start)
 
-# Load required libraries
+# Load required libraries.
 library(tidyverse)
 
 sessionInfo()
 
 
-# Start with BioTIME
+# Start with BioTIME.
 
-# Read in "datasets" file 
+# Read in "datasets" file.
 biotime_datasets <- read_csv(paste0(dataDir, "datasets.csv"))
 
-# Select only papers for reptiles
-# Papers were manually selected based on predefined criteria (see manuscript for details)
+# Select only papers for reptiles.
+# Papers were manually selected based on predefined criteria (see manuscript for details).
 biotime_datasets <- biotime_datasets %>% filter(STUDY_ID == '275'|STUDY_ID == '306'|STUDY_ID == '674'|STUDY_ID == '678'|STUDY_ID == '708'|STUDY_ID == '807'|STUDY_ID == '835'|STUDY_ID == '839'|STUDY_ID == '319'|STUDY_ID == '381'|STUDY_ID == '599'|STUDY_ID == '658'|STUDY_ID == '761'|STUDY_ID == '836')
 
 # Read in and subset "allrawdata" file to only include data for studies in biotime_datasets.
 biotime_allrawdata <- read_csv(paste0(dataDir, "allrawdata.csv"))
 biotime_allrawdata <- biotime_allrawdata %>% filter(STUDY_ID == '275'|STUDY_ID == '306'|STUDY_ID == '674'|STUDY_ID == '678'|STUDY_ID == '708'|STUDY_ID == '807'|STUDY_ID == '835'|STUDY_ID == '839'|STUDY_ID == '319'|STUDY_ID == '381'|STUDY_ID == '599'|STUDY_ID == '658'|STUDY_ID == '761'|STUDY_ID == '836')
 
-# Read in and subset "species" file to only contain reptiles 
+# Read in and subset "species" file to only contain reptiles.
 # For some species, class is 'Squamata' and not 'Reptilia' which is an obvious error.
 # Fix it
 biotime_species <- read_csv(paste0(dataDir, "species.csv"))
@@ -65,39 +65,39 @@ biotime_allrawdata <- biotime_allrawdata %>%
 biotime <- biotime_allrawdata %>%
   select(ABUNDANCE, LATITUDE, LONGITUDE, YEAR, STUDY_ID, GENUS:class)
 
-# Add dataset name
+# Add dataset name.
 biotime <- biotime %>%
   mutate(Dataset="Biotime")
 
 
-# Now for LPD
+# Now for LPD.
 
-# Read in "LPD_2024_public" file 
+# Read in "LPD_2024_public" file. 
 LPD <- read_csv(paste0(dataDir, "LPD_2024_public.csv"))
 
-# Subset terrestrial reptile species
+# Subset terrestrial reptile species.
 LPD <- LPD %>% filter(Class == 'Reptilia')
 LPD <- LPD %>% filter(System == 'Terrestrial'|System == 'Freshwater')
 
-# Remove unnecessary column & change binomial format
+# Remove unnecessary column & change binomial format.
 LPD <- LPD %>%
   select(Binomial, Citation:Location, Latitude, Longitude, `1950`:`2020`)
 LPD <- LPD %>%
   mutate(Binomial = str_replace_all(Binomial, "_", " "))
 
-# Add dataset name
+# Add dataset name.
 LPD <- LPD %>%
   mutate(Dataset="LPD")
 
-# Change NULL (character) into NA
+# Change NULL (character) into NA.
 LPD <- LPD %>%
   mutate(across(everything(), ~ ifelse(. == "NULL", NA, .)))
 
-# Change year columns into numbers
+# Change year columns into numbers.
 LPD <- LPD %>%
   mutate(across(`1950`:`2020`, as.numeric))
 
-# Pivot long
+# Pivot long.
 LPD <- LPD %>%
   pivot_longer(
     cols = `1950`:`2020`,
@@ -107,11 +107,11 @@ LPD <- LPD %>%
   )
 
 
-# Merge two datasets
+# Merge two datasets.
 # Before merging, citations in both datasets were manually checked to filter out any overlaps.
 # No overlap was found.
 
-# Check column name / type
+# Check column name / type.
 biotime <- biotime %>%
   rename(
     Abundance = ABUNDANCE,
@@ -135,7 +135,7 @@ biotime <- biotime %>%
 # Fusion!
 LPD_biotime <- bind_rows(LPD, biotime)
 
-# Organise column order
+# Organise column order.
 LPD_biotime <- LPD_biotime %>%
   select(Dataset, Citation, Latitude, Longitude, Location, Year, Class, Order, Family, Genus, Species, Subspecies, Common_name, Binomial, Abundance)
 
@@ -156,13 +156,13 @@ LPD_biotime <- LPD_biotime %>%
     .groups = "drop"
   )
 
-# Remove time-series with only 1 year observation
+# Remove time-series with only 1 year observation.
 LPD_biotime <- LPD_biotime %>%
   group_by(Dataset, Citation, Binomial, Latitude, Longitude, Location, Subspecies) %>%
   filter(n_distinct(Year) > 1) %>%
   ungroup()
 
-# Add time series ID
+# Add time series ID.
 LPD_biotime <- LPD_biotime %>%
   group_by(Dataset, Citation, Binomial, Latitude, Longitude, Location, Subspecies) %>%
   mutate(Time_series_id = cur_group_id()) %>%
@@ -170,9 +170,9 @@ LPD_biotime <- LPD_biotime %>%
   relocate(Time_series_id)
 
 
-# Match taxonomy 
+# Match taxonomy. 
 
-# The reptile database
+# The reptile database.
 rdb <- read_csv(paste0(dataDir, "reptile_checklist_2026_01.csv"))
 rdb <- rdb %>%
   select(Species, sp_id)
@@ -187,7 +187,7 @@ missing_species <- LPD_biotime %>%
   filter(is.na(rdb_binomial)) %>% 
   distinct(Binomial)
 
-# Remove unusual rows and manually match unmatched species against The reptile database
+# Remove unusual rows and manually match unmatched species against The reptile database.
 LPD_biotime <- LPD_biotime %>%
   filter(str_detect(Binomial, " "))
 LPD_biotime <- LPD_biotime %>%
@@ -232,7 +232,7 @@ LPD_biotime <- LPD_biotime %>%
 LPD_biotime <- LPD_biotime %>%
   relocate(Abundance, .after = last_col())
 
-# Check for species that were unified after taxonomy matching 
+# Check for species that were unified after taxonomy matching. 
 merge_candidates <- LPD_biotime %>%
   group_by(Dataset, Citation, Latitude, Longitude, Location, 
            Subspecies, Year, rdb_binomial) %>%
@@ -242,7 +242,7 @@ merge_candidates <- LPD_biotime %>%
 nrow(merge_candidates)
 
 
-# Calculate lambda from consecutive year pairs
+# Calculate lambda from consecutive year pairs.
 LPD_biotime <- LPD_biotime %>%
   arrange(Time_series_id, Year) %>%
   group_by(Time_series_id) %>%
@@ -266,7 +266,7 @@ LPD_biotime <- LPD_biotime %>%
 LPD_biotime <- LPD_biotime %>%
   select(-Abundance)
 
-# Check lambda distribution
+# Check lambda distribution.
 ggplot(LPD_biotime, aes(x = Lambda)) +
   geom_histogram(bins = 50, fill = "steelblue", color = "white") +
   geom_vline(xintercept = 0, linetype = "dashed", color = "red") +
@@ -274,7 +274,7 @@ ggplot(LPD_biotime, aes(x = Lambda)) +
   labs(x = NULL, y = NULL) +
   theme_minimal()
 
-# Save prepared data & clean up
+# Save prepared data & clean up.
 saveRDS(object = LPD_biotime, file = paste0(outDir, "LPD_biotime.rds"))
 
 t.end <- Sys.time()
