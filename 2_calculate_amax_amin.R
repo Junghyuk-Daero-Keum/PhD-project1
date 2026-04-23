@@ -262,9 +262,9 @@ annual_means <- cpc_data %>%
     .groups = "drop"
   )
 
-# Baseline period (1980-1999): mean and SD of annual means.
+# Baseline period (1980-2000): mean and SD of annual means.
 baseline <- annual_means %>%
-  filter(year >= 1980, year <= 1999) %>%
+  filter(year >= 1980, year <= 2000) %>%
   group_by(lat_idx, lon_idx) %>%
   summarise(
     baseline_mean_tmax = mean(mean_tmax),

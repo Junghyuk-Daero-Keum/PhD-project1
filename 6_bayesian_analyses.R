@@ -113,7 +113,7 @@ print_lme("tropic     (Diurnal)",   lme_tropic_D)
 print_lme("tropic     (Nocturnal)", lme_tropic_N)
 
 
-# Save fit objects for downstream scripts.
+# Save prepared data & clean up.
 saveRDS(fit_non,      file = paste0(outDir, "fit_non.rds"))
 saveRDS(fit_non_D,    file = paste0(outDir, "fit_non_D.rds"))
 saveRDS(fit_non_N,    file = paste0(outDir, "fit_non_N.rds"))

@@ -33,7 +33,7 @@ coords      <- read_rds(paste0(inDir, "coords.rds"))
 cpc_data    <- read_rds(paste0(inDir, "cpc_data.rds"))
 
 
-# Non-tropical subset (Latitude >= 23.5)
+# Non-tropical subset (Latitude >= 23.5 or Latitude <= -23.5)
 LPD_biotime_non <- LPD_biotime %>%
   filter(Latitude >= 23.5 | Latitude <= -23.5)
 
@@ -71,7 +71,7 @@ flag_consec3 <- function(x) {
 
 compute_cell_events <- function(cell_df) {
   cell_df <- cell_df %>% mutate(md = month(date) * 100L + day(date))
-  b <- cell_df %>% filter(year(date) >= 1980, year(date) <= 1999)
+  b <- cell_df %>% filter(year(date) >= 1980, year(date) <= 2000)
 
   thr_tmax_hw <- thr_tmax_cs <- numeric(n_md)
   thr_tmin_hw <- thr_tmin_cs <- numeric(n_md)
