@@ -48,6 +48,9 @@ print(t.start)
 # THE REPTILE DATABASE - Reptile taxanomy
 # http://www.reptile-database.org/data/
 
+# The Global Assessment of Reptile Distributions (GARD) - Reptile ditribution data
+# http://www.gardinitiative.org/
+
 
 ############ 2. Data to be used ############
 
@@ -81,6 +84,10 @@ print(t.start)
 # THE REPTILE DATABASE
 # "Reptile species checklist 25 Jan 2026"
 # Convert into csv. file
+
+# GARD
+# "Gard_1_7_ranges.shp", "Gard_1_7_ranges.shx", "Gard_1_7_ranges.dbf", "Gard_1_7_ranges.prj" files
+# https://datadryad.org/dataset/doi:10.5061/dryad.9cnp5hqmb
 
 
 datadir <- "0_data/"
