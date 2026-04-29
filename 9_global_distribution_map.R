@@ -9,7 +9,7 @@
 # Directories.
 dataDir <- "0_data/"
 inDir  <- "5_extract_species_diel_pattern/"
-outDir  <- "8_global_distribution_map/"
+outDir  <- "9_global_distribution_map/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
 
@@ -24,6 +24,11 @@ library(sf)
 library(fasterize)
 library(terra)
 library(patchwork)
+
+if (!requireNamespace("rnaturalearth", quietly = TRUE))
+  install.packages("rnaturalearth", repos = "https://cloud.r-project.org")
+if (!requireNamespace("rnaturalearthdata", quietly = TRUE))
+  install.packages("rnaturalearthdata", repos = "https://cloud.r-project.org")
 
 sessionInfo()
 
@@ -52,43 +57,46 @@ richness_r <- fasterize(gard, r_template, field = "one", fun = "sum")
 richness <- rast(richness_r)
 names(richness) <- "richness"
 
-writeRaster(richness, paste0(outDir, "richness.tif"), overwrite = TRUE)
-
 rich_df <- as.data.frame(richness, xy = TRUE, na.rm = TRUE)
 
 
-# Main map: richness raster + world outline + dataset points + tropic lines.
-world <- map_data("world")
+# Main map: richness raster + coastline + dataset points + tropic lines.
+coast_df <- rnaturalearth::ne_coastline(scale = "small", returnclass = "sf") %>%
+  st_coordinates() %>%
+  as.data.frame()
 
 map_plot <- ggplot() +
   geom_raster(data = rich_df, aes(x = x, y = y, fill = richness)) +
-  geom_polygon(data = world, aes(x = long, y = lat, group = group),
-               fill = NA, color = "grey30", linewidth = 0.15) +
+  geom_path(data = coast_df, aes(x = X, y = Y, group = L1),
+            color = "grey30", linewidth = 0.15) +
   geom_hline(yintercept = c(23.5, -23.5),
              linetype = "dashed", color = "grey40", linewidth = 0.4) +
   geom_point(data = locs, aes(x = Longitude, y = Latitude),
-             shape = 21, fill = "green3", color = "black",
-             size = 1.3, stroke = 0.25) +
+             shape = 21, fill = "#4ebd06", color = "#215201",
+             size = 2.6, stroke = 0.25) +
   scale_fill_viridis_c(option = "plasma", name = "Species richness",
                        na.value = "transparent") +
-  coord_fixed(xlim = c(-180, 180), ylim = c(-60, 85), expand = FALSE) +
+  coord_cartesian(xlim = c(-180, 180), ylim = c(-60, 85), expand = FALSE) +
   labs(x = NULL, y = NULL) +
-  theme_void() +
-  theme(legend.position = "bottom",
+  theme_void(base_size = 13) +
+  theme(legend.position = "inside",
+        legend.position.inside = c(0.55, 0.06),
+        legend.direction = "horizontal",
         legend.key.width = unit(1.2, "cm"),
         legend.key.height = unit(0.3, "cm"),
-        legend.title = element_text(size = 9),
-        legend.title.position = "top")
+        legend.title = element_text(size = 11),
+        legend.title.position = "top",
+        plot.margin = margin(r = 15))
 
 
 # Latitude density: dataset points vs richness-weighted cell latitudes.
 dens_df <- bind_rows(
-  locs    %>% transmute(lat = Latitude, w = 1,        type = "Dataset locations"),
+  locs    %>% transmute(lat = Latitude, w = 1,        type = "Population locations"),
   rich_df %>% transmute(lat = y,        w = richness, type = "Species richness")
 )
 
-fills <- c("Dataset locations" = "lightpink",
-           "Species richness"  = "steelblue")
+fills <- c("Population locations" = "#4ebd06",
+           "Species richness"     = "#7520f5")
 
 dens_plot <- ggplot(dens_df, aes(y = lat, weight = w,
                                  fill = type, color = type)) +
@@ -97,13 +105,20 @@ dens_plot <- ggplot(dens_df, aes(y = lat, weight = w,
              linetype = "dashed", color = "grey40", linewidth = 0.4) +
   scale_fill_manual(values = fills) +
   scale_color_manual(values = fills) +
-  coord_cartesian(ylim = c(-60, 85), expand = FALSE) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.1))) +
+  scale_y_continuous(breaks = c(-23.5, 23.5), expand = c(0, 0)) +
+  coord_cartesian(ylim = c(-60, 85)) +
   labs(x = "Density", y = "Latitude") +
-  theme_classic() +
-  theme(legend.position = "bottom",
+  theme_classic(base_size = 13) +
+  theme(legend.position = "inside",
+        legend.position.inside = c(0.98, 0.02),
+        legend.justification.inside = c(1, 0),
         legend.title = element_blank(),
         legend.direction = "vertical",
-        legend.key.size = unit(0.4, "cm"))
+        legend.key.size = unit(0.4, "cm"),
+        legend.spacing.y = unit(0.3, "cm"),
+        legend.key.spacing.y = unit(0.3, "cm"),
+        axis.title.y = element_text(hjust = 60/145))
 
 combined <- map_plot + dens_plot + plot_layout(widths = c(3, 1))
 

@@ -11,8 +11,10 @@
 
 # Directories.
 dataDir <- "0_data/"
-inDir  <- "5_extract_species_diel_pattern/"
-outDir  <- "7_mean_model_comparison/"
+inDir_LPD_biotime  <- "5_extract_species_diel_pattern/"
+inDir_amean  <- "2_calculate_amax_amin/"
+inDir_bayesian <- "6_bayesian_analyses/"
+outDir  <- "8_mean_model_comparison/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
 
@@ -29,14 +31,13 @@ sessionInfo()
 
 
 # Read required data.
-LPD_biotime_non    <- read_rds(paste0(inDir, "LPD_biotime_non.rds"))
-LPD_biotime_tropic <- read_rds(paste0(inDir, "LPD_biotime_tropic.rds"))
+LPD_biotime_non    <- read_rds(paste0(inDir_LPD_biotime, "LPD_biotime_non.rds"))
+LPD_biotime_tropic <- read_rds(paste0(inDir_LPD_biotime, "LPD_biotime_tropic.rds"))
 
 
 # Compute ΔAmean (same pipeline as ΔAmax/ΔAmin in script 2 but on daily tmean).
-amaxDir  <- "2_calculate_amax_amin/"
-coords   <- read_rds(paste0(amaxDir, "coords.rds"))
-cpc_data <- read_rds(paste0(amaxDir, "cpc_data.rds"))
+coords   <- read_rds(paste0(inDir_amean, "coords.rds"))
+cpc_data <- read_rds(paste0(inDir_amean, "cpc_data.rds"))
 
 cpc_data <- cpc_data %>% mutate(tmean = (tmax + tmin) / 2)
 
@@ -103,13 +104,12 @@ cat("\n=== Model A: tropic     (Nocturnal) ===\n"); print(summary(fitA_tropic_N)
 
 
 # Load Model B fits from script 6 output.
-fitBDir <- "6_bayesian_analyses/"
-fitB_non      <- read_rds(paste0(fitBDir, "fit_non.rds"))
-fitB_non_D    <- read_rds(paste0(fitBDir, "fit_non_D.rds"))
-fitB_non_N    <- read_rds(paste0(fitBDir, "fit_non_N.rds"))
-fitB_tropic   <- read_rds(paste0(fitBDir, "fit_tropic.rds"))
-fitB_tropic_D <- read_rds(paste0(fitBDir, "fit_tropic_D.rds"))
-fitB_tropic_N <- read_rds(paste0(fitBDir, "fit_tropic_N.rds"))
+fitB_non      <- read_rds(paste0(inDir_bayesian, "fit_non.rds"))
+fitB_non_D    <- read_rds(paste0(inDir_bayesian, "fit_non_D.rds"))
+fitB_non_N    <- read_rds(paste0(inDir_bayesian, "fit_non_N.rds"))
+fitB_tropic   <- read_rds(paste0(inDir_bayesian, "fit_tropic.rds"))
+fitB_tropic_D <- read_rds(paste0(inDir_bayesian, "fit_tropic_D.rds"))
+fitB_tropic_N <- read_rds(paste0(inDir_bayesian, "fit_tropic_N.rds"))
 
 
 # Sanity check: loo_compare requires identical observation sets.
@@ -155,15 +155,10 @@ compare_pair <- function(label, fA, fB) {
   cat(sprintf("\n========== %s ==========\n", label))
 
   bA <- bayes_R2(fA); bB <- bayes_R2(fB)
-  lA <- loo_R2(fA);   lB <- loo_R2(fB)
 
   cat("\n-- Bayesian R^2 (in-sample, mean [95% CI]) --\n")
   cat(sprintf("  Model A (ΔAmean only): %s\n", fmt_r2(bA)))
   cat(sprintf("  Model B (full)      : %s\n", fmt_r2(bB)))
-
-  cat("\n-- LOO R^2 (out-of-sample, mean [95% CI]) --\n")
-  cat(sprintf("  Model A: %s\n", fmt_r2(lA)))
-  cat(sprintf("  Model B: %s\n", fmt_r2(lB)))
 
   cat("\n-- loo_compare (best listed first; elpd_diff relative to best) --\n")
   cmp <- loo_compare(fA, fB)
@@ -173,8 +168,6 @@ compare_pair <- function(label, fA, fB) {
     subset          = label,
     bayes_R2_A_mean = bA[1, "Estimate"], bayes_R2_A_low = bA[1, "Q2.5"], bayes_R2_A_high = bA[1, "Q97.5"],
     bayes_R2_B_mean = bB[1, "Estimate"], bayes_R2_B_low = bB[1, "Q2.5"], bayes_R2_B_high = bB[1, "Q97.5"],
-    loo_R2_A_mean   = lA[1, "Estimate"], loo_R2_A_low   = lA[1, "Q2.5"], loo_R2_A_high   = lA[1, "Q97.5"],
-    loo_R2_B_mean   = lB[1, "Estimate"], loo_R2_B_low   = lB[1, "Q2.5"], loo_R2_B_high   = lB[1, "Q97.5"],
     best_model      = rownames(cmp)[1],
     elpd_diff       = cmp[2, "elpd_diff"],
     se_diff         = cmp[2, "se_diff"]

@@ -81,6 +81,14 @@ summary_tbl <- bind_rows(
 cat("\nDiel-pattern coverage summary:\n")
 print(summary_tbl)
 
+# Save current LPD_biotime datasets for supplementary analyses.
+# Then remove lambda = 0 rows.
+saveRDS(LPD_biotime_non,    file = paste0(outDir, "LPD_biotime_non_0.rds"))
+saveRDS(LPD_biotime_tropic, file = paste0(outDir, "LPD_biotime_tropic_0.rds"))
+
+LPD_biotime_non <- LPD_biotime_non %>% filter(Lambda != 0)
+LPD_biotime_tropic <- LPD_biotime_tropic %>% filter(Lambda != 0)
+
 
 # Save prepared data & clean up.
 saveRDS(LPD_biotime_non,    file = paste0(outDir, "LPD_biotime_non.rds"))

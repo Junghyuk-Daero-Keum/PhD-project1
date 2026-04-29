@@ -65,16 +65,16 @@ plot_var <- function(fit, var, letter, show_ylab = TRUE) {
     theme_classic() +
     theme(plot.tag = element_text(face = "bold"),
           plot.tag.position = c(tag_x, 0.96),
-          axis.title.x = element_text(size = 12),
-          axis.title.y = element_text(size = 12, margin = margin(r = 8)))
+          axis.title.x = element_text(size = 12, face = "bold"),
+          axis.title.y = element_text(size = 12, face = "bold", margin = margin(r = 8)))
 
   if (var %in% continuous_vars) {
     p + geom_ribbon(aes(ymin = pct(lower__), ymax = pct(upper__)),
                     fill = "firebrick", alpha = 0.25) +
         geom_line(color = "firebrick", linewidth = 0.7)
   } else {
-    p + geom_errorbar(aes(ymin = pct(lower__), ymax = pct(upper__)),
-                      width = 0.15, color = "firebrick") +
+    p + geom_linerange(aes(ymin = pct(lower__), ymax = pct(upper__)),
+                       color = "firebrick", linewidth = 1) +
         geom_point(color = "firebrick", size = 2)
   }
 }

@@ -318,30 +318,3 @@ print(round(t.end - t.start,0))
 sink()
 
 rm(list = ls())
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

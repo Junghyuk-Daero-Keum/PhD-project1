@@ -1,0 +1,137 @@
+##%######################################################%##
+#                                                          #
+####                Bayesian forest plot                ####
+#                                                          #
+##%######################################################%##
+
+# This script produces the result plot for the main bayesian analyses.
+
+# Directories.
+dataDir <- "0_data/"
+inDir  <- "6_bayesian_analyses/"
+outDir  <- "11_bayesian_forest_plot/"
+
+if (!dir.exists(outDir)) dir.create(outDir)
+
+sink(paste0(outDir, "log.txt"))
+
+t.start <- Sys.time()
+print(t.start)
+
+# Load required libraries.
+library(tidyverse)
+library(brms)
+library(patchwork)
+
+sessionInfo()
+
+
+fit_non      <- read_rds(paste0(inDir, "fit_non.rds"))
+fit_non_D    <- read_rds(paste0(inDir, "fit_non_D.rds"))
+fit_non_N    <- read_rds(paste0(inDir, "fit_non_N.rds"))
+fit_tropic   <- read_rds(paste0(inDir, "fit_tropic.rds"))
+fit_tropic_D <- read_rds(paste0(inDir, "fit_tropic_D.rds"))
+fit_tropic_N <- read_rds(paste0(inDir, "fit_tropic_N.rds"))
+
+
+# Lambda to population change (%).
+pct <- function(l) (10^l - 1) * 100
+
+var_order <- c("ΔAmax", "ΔAmin",
+               "SDHW", "SDCS", "WDHW", "WDCS",
+               "SNHW", "SNCS", "WNHW", "WNCS",
+               "DHW", "DCS", "NHW", "NCS")
+
+
+# Posterior mean + 67% / 95% CI on % scale.
+# Categorical coefs come back as e.g. SDHWY; strip trailing Y to recover the variable name.
+extract_fx <- function(fit, label) {
+  fx <- fixef(fit, probs = c(0.025, 0.165, 0.835, 0.975))
+  fx <- fx[rownames(fx) != "Intercept", , drop = FALSE]
+  nm <- rownames(fx)
+  nm <- ifelse(nm %in% c("ΔAmax", "ΔAmin"), nm, sub("Y$", "", nm))
+  tibble(
+    model = label,
+    var   = nm,
+    est   = pct(fx[, "Estimate"]),
+    lo95  = pct(fx[, "Q2.5"]),
+    lo67  = pct(fx[, "Q16.5"]),
+    hi67  = pct(fx[, "Q83.5"]),
+    hi95  = pct(fx[, "Q97.5"])
+  )
+}
+
+forest_non <- bind_rows(
+  extract_fx(fit_non,   "All"),
+  extract_fx(fit_non_D, "Diurnal"),
+  extract_fx(fit_non_N, "Nocturnal")
+)
+
+forest_tropic <- bind_rows(
+  extract_fx(fit_tropic,   "All"),
+  extract_fx(fit_tropic_D, "Diurnal"),
+  extract_fx(fit_tropic_N, "Nocturnal")
+)
+
+
+# Thick bar = 67% CI (~ ±1 SD of posterior), thin bar = 95% CI (tails).
+plot_forest <- function(df) {
+  vars <- intersect(var_order, df$var)
+  df <- df %>% mutate(
+    var   = factor(var,   levels = rev(vars)),
+    model = factor(model, levels = c("All", "Diurnal", "Nocturnal"))
+  )
+
+  ggplot(df, aes(x = est, y = var)) +
+    geom_vline(xintercept = 0, linetype = "dashed", color = "grey40") +
+    geom_linerange(aes(xmin = lo95, xmax = hi95),
+                   color = "firebrick", linewidth = 0.4) +
+    geom_linerange(aes(xmin = lo67, xmax = hi67),
+                   color = "firebrick", linewidth = 1.4) +
+    geom_point(color = "firebrick", size = 2) +
+    facet_wrap(~ model, nrow = 1) +
+    scale_x_continuous(breaks = function(lim) {
+      b <- scales::extended_breaks()(lim)
+      if (length(b) > 2) b[-c(1, length(b))] else b
+    }) +
+    labs(x = "Posterior coefficient (%)", y = NULL) +
+    theme_classic() +
+    theme(strip.text       = element_text(face = "bold", size = 11),
+          strip.background = element_blank(),
+          axis.title.x     = element_text(face = "bold", size = 12,
+                                          margin = margin(t = 8)),
+          axis.text.y      = element_text(size = 10, face = "bold"))
+}
+
+# Tight box around section label, drawn via geom_label.
+title_block <- function(label) {
+  ggplot(tibble(x = 0, y = 0.5, label = label),
+         aes(x, y, label = label)) +
+    geom_label(hjust = 0, vjust = 0.5,
+               fill = NA, color = "black",
+               label.padding = unit(0.35, "lines"),
+               label.r = unit(0, "lines"),
+               fontface = "bold", size = 4.7) +
+    coord_cartesian(xlim = c(0, 1), ylim = c(0, 1), clip = "off") +
+    theme_void() +
+    theme(plot.margin = margin(2, 2, 2, 2))
+}
+
+p_non    <- plot_forest(forest_non)
+p_tropic <- plot_forest(forest_tropic)
+
+combined <- title_block("Non-tropic") / p_non /
+            title_block("Tropic")     / p_tropic +
+  plot_layout(heights = c(0.8, 10, 0.8, 6))
+
+ggsave(paste0(outDir, "bayesian_forest.png"),
+       combined, width = 11, height = 8, dpi = 300, bg = "white")
+
+
+t.end <- Sys.time()
+
+print(round(t.end - t.start, 0))
+
+sink()
+
+rm(list = ls())

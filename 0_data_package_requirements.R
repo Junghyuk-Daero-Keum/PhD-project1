@@ -66,8 +66,8 @@ print(t.start)
 # From the SQL file, extract the following files: "abundance.csv", "allrawdata.csv", "datasets.csv", and "species.csv".
 
 # CPC Global Unified Temperature
-# "tmax.1979.nc" - "tmax.2022.nc" for daily maximum temperature
-# "tmin.1979.nc" - "tmin.2022.nc" for daily minimum temperature
+# "tmax.1979.nc" - "tmax.2025.nc" for daily maximum temperature
+# "tmin.1979.nc" - "tmin.2025.nc" for daily minimum temperature
 
 # NASA Earth Exchange Global Daily Downscaled Projections
 # For this dataset, online processing was considered more efficient than downloading the data locally.
