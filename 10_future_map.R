@@ -532,7 +532,7 @@ for (sc in scenarios) {
 }
 d_cur <- future_results %>%
   transmute(Latitude, Longitude, status = classify(N_current))
-panels[["current"]] <- panel_plot(d_cur, "Current (2006-2025)")
+panels[["current"]] <- panel_plot(d_cur, "2006-2025")
 
 
 # Layout: current panel on top spanning full width; SSPs in 2x2 below.

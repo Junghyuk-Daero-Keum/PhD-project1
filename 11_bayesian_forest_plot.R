@@ -1,10 +1,11 @@
 ##%######################################################%##
 #                                                          #
-####                Bayesian forest plot                ####
+####        Bayesian forest plot, PPC, diagnostics      ####
 #                                                          #
 ##%######################################################%##
 
-# This script produces the result plot for the main bayesian analyses.
+# This script produces the forest plot, PPC figure, and MCMC diagnostics table
+# for the main bayesian analyses.
 
 # Directories.
 dataDir <- "0_data/"
@@ -126,6 +127,72 @@ combined <- title_block("Non-tropic") / p_non /
 
 ggsave(paste0(outDir, "bayesian_forest.png"),
        combined, width = 11, height = 8, dpi = 300, bg = "white")
+
+
+# PPC: 2 rows (Non-tropic / Tropic) x 3 cols (All / Diurnal / Nocturnal).
+make_ppc <- function(fit, title) {
+  pp_check(fit, ndraws = 100) +
+    labs(title = title, x = "Lambda", y = "Density") +
+    theme_classic() +
+    theme(plot.title = element_text(face = "bold", size = 10))
+}
+
+ppc_combined <-
+  (make_ppc(fit_non,      "Non-tropic: All") +
+   make_ppc(fit_non_D,    "Non-tropic: Diurnal") +
+   make_ppc(fit_non_N,    "Non-tropic: Nocturnal")) /
+  (make_ppc(fit_tropic,   "Tropic: All") +
+   make_ppc(fit_tropic_D, "Tropic: Diurnal") +
+   make_ppc(fit_tropic_N, "Tropic: Nocturnal")) +
+  plot_layout(guides = "collect") &
+  theme(legend.position = "bottom")
+
+ggsave(paste0(outDir, "ppc.png"),
+       ppc_combined, width = 12, height = 7, dpi = 300, bg = "white")
+
+
+# MCMC diagnostics table: Rhat, Bulk_ESS, Tail_ESS for all parameters.
+extract_diagnostics <- function(fit, label) {
+  fx <- as.data.frame(summary(fit)$fixed) %>%
+    rownames_to_column("Parameter") %>%
+    select(Parameter, Rhat, Bulk_ESS, Tail_ESS) %>%
+    mutate(Type = "Fixed effect")
+
+  re_list <- summary(fit)$random
+  re_df <- bind_rows(lapply(names(re_list), function(nm) {
+    as.data.frame(re_list[[nm]]) %>%
+      rownames_to_column("Parameter") %>%
+      select(Parameter, Rhat, Bulk_ESS, Tail_ESS) %>%
+      mutate(Type = paste0("Random (", nm, ")"))
+  }))
+
+  sp <- as.data.frame(summary(fit)$spec_pars) %>%
+    rownames_to_column("Parameter") %>%
+    select(Parameter, Rhat, Bulk_ESS, Tail_ESS) %>%
+    mutate(Type = "Sigma")
+
+  bind_rows(fx, re_df, sp) %>%
+    mutate(Model = label, .before = everything())
+}
+
+diag_tbl <- bind_rows(
+  extract_diagnostics(fit_non,      "Non-tropic: All"),
+  extract_diagnostics(fit_non_D,    "Non-tropic: Diurnal"),
+  extract_diagnostics(fit_non_N,    "Non-tropic: Nocturnal"),
+  extract_diagnostics(fit_tropic,   "Tropic: All"),
+  extract_diagnostics(fit_tropic_D, "Tropic: Diurnal"),
+  extract_diagnostics(fit_tropic_N, "Tropic: Nocturnal")
+) %>%
+  mutate(Rhat     = round(Rhat, 3),
+         Bulk_ESS = round(Bulk_ESS),
+         Tail_ESS = round(Tail_ESS))
+
+write_csv(diag_tbl, paste0(outDir, "mcmc_diagnostics.csv"))
+
+cat("\n=== MCMC diagnostics summary ===\n")
+cat(sprintf("  Max Rhat:          %.3f\n", max(diag_tbl$Rhat,     na.rm = TRUE)))
+cat(sprintf("  Min Bulk_ESS:      %d\n",   min(diag_tbl$Bulk_ESS, na.rm = TRUE)))
+cat(sprintf("  Min Tail_ESS:      %d\n",   min(diag_tbl$Tail_ESS, na.rm = TRUE)))
 
 
 t.end <- Sys.time()

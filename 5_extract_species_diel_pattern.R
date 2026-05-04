@@ -81,6 +81,36 @@ summary_tbl <- bind_rows(
 cat("\nDiel-pattern coverage summary:\n")
 print(summary_tbl)
 
+# Event Y/N frequency table by region and diel subset.
+non_vars    <- c("SDHW", "SDCS", "WDHW", "WDCS", "SNHW", "SNCS", "WNHW", "WNCS")
+tropic_vars <- c("DHW", "DCS", "NHW", "NCS")
+
+count_events <- function(df, vars, region, subset) {
+  bind_rows(lapply(vars, function(v) {
+    tbl <- table(df[[v]])
+    tibble(Region  = region,
+           Subset  = subset,
+           Variable = v,
+           N       = as.integer(tbl["N"]),
+           Y       = as.integer(tbl["Y"]))
+  }))
+}
+
+event_freq_tbl <- bind_rows(
+  count_events(LPD_biotime_non,                                         non_vars,    "Non-tropic", "All"),
+  count_events(LPD_biotime_non %>% filter(Activity_time == "Diurnal"),  non_vars,    "Non-tropic", "Diurnal"),
+  count_events(LPD_biotime_non %>% filter(Activity_time == "Nocturnal"),non_vars,    "Non-tropic", "Nocturnal"),
+  count_events(LPD_biotime_tropic,                                       tropic_vars, "Tropic",     "All"),
+  count_events(LPD_biotime_tropic %>% filter(Activity_time == "Diurnal"),  tropic_vars, "Tropic",  "Diurnal"),
+  count_events(LPD_biotime_tropic %>% filter(Activity_time == "Nocturnal"),tropic_vars, "Tropic",  "Nocturnal")
+)
+
+write_csv(event_freq_tbl, paste0(outDir, "event_frequency.csv"))
+
+cat("\nEvent Y/N frequency by region and diel subset:\n")
+print(event_freq_tbl, n = Inf)
+
+
 # Save current LPD_biotime datasets for supplementary analyses.
 # Then remove lambda = 0 rows.
 saveRDS(LPD_biotime_non,    file = paste0(outDir, "LPD_biotime_non_0.rds"))
