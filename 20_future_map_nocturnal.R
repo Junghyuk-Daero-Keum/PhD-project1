@@ -209,10 +209,19 @@ events_tropic_year <- function(df) {
 }
 
 
-# Load pre-built 3-model ensemble daily data from script 10.
-cat("Loading scenario daily ensemble from 10_future_map/ ...\n")
-scenario_daily <- read_rds(paste0(inDir_map, "scenario_daily.rds"))
-scenarios      <- c("ssp126", "ssp245", "ssp370", "ssp585")
+nex_models <- tibble(
+  model       = c("GFDL-ESM4", "MRI-ESM2-0", "UKESM1-0-LL"),
+  realization = c("r1i1p1f1",  "r1i1p1f1",   "r1i1p1f2"),
+  grid        = c("gr1",       "gn",         "gn")
+)
+scenarios <- c("ssp126", "ssp245", "ssp370", "ssp585")
+
+classify <- function(N) case_when(
+  is.na(N) ~ NA_character_,
+  N >= 105  ~ "up",
+  N <= 95   ~ "down",
+  TRUE      ~ "stable"
+)
 
 
 # Per-location predictor table for given transition years.
@@ -318,15 +327,19 @@ run_pipeline <- function(daily, locs_in, transitions,
 
 
 # Future projections: 2031-2050.
+# Per-GCM pipeline independently; average final N across GCMs, then classify.
 future_transitions <- 2031:2050
 future_results     <- locs %>% select(Coordinate, Latitude, Longitude, region)
 
 for (sc in scenarios) {
   cat(sprintf("\nProjecting %s ...\n", sc))
-  daily <- scenario_daily[[sc]]
-  N_end <- run_pipeline(daily, locs, future_transitions,
-                        "nex_lat_idx", "nex_lon_idx")
-  future_results[[paste0("N_", sc)]] <- N_end
+  gcm_N <- lapply(seq_len(nrow(nex_models)), function(mi) {
+    daily <- read_rds(paste0(inDir_map, "ms_", nex_models$model[mi], "_", sc, ".rds"))
+    run_pipeline(daily, locs, future_transitions, "nex_lat_idx", "nex_lon_idx")
+  })
+  N_mean <- rowMeans(do.call(cbind, gcm_N), na.rm = TRUE)
+  N_mean[is.nan(N_mean)] <- NA_real_
+  future_results[[paste0("status_", sc)]] <- classify(N_mean)
 }
 
 
@@ -334,19 +347,12 @@ for (sc in scenarios) {
 cpc_recent <- cpc_data %>% filter(year(date) >= 2002, year(date) <= 2025)
 N_cur <- run_pipeline(cpc_recent, locs, transitions = 2006:2025,
                       "lat_idx", "lon_idx")
-future_results[["N_current"]] <- N_cur
+future_results[["status_current"]] <- classify(N_cur)
 
 saveRDS(future_results, file = paste0(outDir, "future_results_nocturnal.rds"))
 
 
 # Plotting.
-classify <- function(N) case_when(
-  is.na(N) ~ NA_character_,
-  N >= 110  ~ "up",
-  N <= 90   ~ "down",
-  TRUE      ~ "stable"
-)
-
 shape_map <- c(up = 24, down = 25, stable = 21)
 fill_map  <- c(up = "#1f4ea1", down = "#b00026", stable = "white")
 color_map <- c(up = "#1f4ea1", down = "#b00026", stable = "black")
@@ -394,11 +400,11 @@ panel_plot <- function(df, label) {
 panels <- list()
 for (sc in scenarios) {
   d <- future_results %>%
-    transmute(Latitude, Longitude, status = classify(.data[[paste0("N_", sc)]]))
+    transmute(Latitude, Longitude, status = .data[[paste0("status_", sc)]])
   panels[[sc]] <- panel_plot(d, toupper(sc))
 }
 d_cur <- future_results %>%
-  transmute(Latitude, Longitude, status = classify(N_current))
+  transmute(Latitude, Longitude, status = status_current)
 panels[["current"]] <- panel_plot(d_cur, "2006-2025")
 
 layout <- c(

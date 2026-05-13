@@ -151,6 +151,36 @@ ggsave(paste0(outDir, "ppc.png"),
        ppc_combined, width = 12, height = 7, dpi = 300, bg = "white")
 
 
+# Trace plots (hairy caterpillar): fixed-effect parameters.
+make_trace <- function(fit, title) {
+  pars <- variables(fit)
+  pars <- pars[startsWith(pars, "b_")]
+  arr  <- as.array(fit)[, , pars, drop = FALSE]
+  dimnames(arr)[[3]] <- sub("Y$", "", sub("^b_", "", dimnames(arr)[[3]]))
+  bayesplot::mcmc_trace(arr) +
+    ggtitle(title) +
+    theme_classic(base_size = 8) +
+    theme(plot.title      = element_text(face = "bold", size = 10),
+          legend.position = "none")
+}
+
+trace_non <-
+  make_trace(fit_non,   "Non-tropic: All") /
+  make_trace(fit_non_D, "Non-tropic: Diurnal") /
+  make_trace(fit_non_N, "Non-tropic: Nocturnal")
+
+ggsave(paste0(outDir, "trace_non.png"),
+       trace_non, width = 12, height = 18, dpi = 300, bg = "white")
+
+trace_tropic <-
+  make_trace(fit_tropic,   "Tropic: All") /
+  make_trace(fit_tropic_D, "Tropic: Diurnal") /
+  make_trace(fit_tropic_N, "Tropic: Nocturnal")
+
+ggsave(paste0(outDir, "trace_tropic.png"),
+       trace_tropic, width = 12, height = 14, dpi = 300, bg = "white")
+
+
 # MCMC diagnostics table: Rhat, Bulk_ESS, Tail_ESS for all parameters.
 extract_diagnostics <- function(fit, label) {
   fx <- as.data.frame(summary(fit)$fixed) %>%

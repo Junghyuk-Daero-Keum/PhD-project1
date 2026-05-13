@@ -201,64 +201,61 @@ all_res_tropic <- list()
 for (sc in c("current", scenarios)) {
   cat(sprintf("\n%s 처리 중...\n", sc))
 
-  sc_data <- if (sc != "current") {
-    lapply(paste0(inDir_future, "ms_", gcms, "_", sc, ".rds"), read_rds) %>%
-      bind_rows() %>%
-      group_by(nex_lat_idx, nex_lon_idx, date) %>%
-      summarise(tmax = mean(tmax, na.rm = TRUE),
-                tmin = mean(tmin, na.rm = TRUE),
-                .groups = "drop")
-  } else NULL
-
   yrs <- if (sc == "current") 2006:2025 else 2031:2050
 
-  # Non-tropic
-  mat_non <- matrix(NA, nrow = nrow(locs_non), ncol = length(ev_cols_non),
-                    dimnames = list(NULL, ev_cols_non))
-  for (i in seq_len(nrow(locs_non))) {
-    loc    <- locs_non[i, ]
-    sd_row <- baseline_sd %>% filter(lat_idx == loc$lat_idx, lon_idx == loc$lon_idx)
-    if (nrow(sd_row) == 0) next
-    thr_loc <- thresholds %>%
-      filter(lat_idx == loc$lat_idx, lon_idx == loc$lon_idx) %>%
-      select(md, starts_with("thr"))
-    daily <- if (sc == "current") {
-      cpc_data %>% filter(lat_idx == loc$lat_idx, lon_idx == loc$lon_idx)
-    } else {
-      sc_data %>% filter(nex_lat_idx == loc$nex_lat_idx, nex_lon_idx == loc$nex_lon_idx)
-    }
-    if (nrow(daily) == 0) next
-    daily_thr <- daily %>%
-      mutate(md = month(date) * 100L + day(date)) %>%
-      left_join(thr_loc, by = "md")
-    mat_non[i, ] <- ev_rates_non(daily_thr, loc$grid_lat, yrs, sd_row$sd_tmax, sd_row$sd_tmin)
+  gcm_list <- if (sc == "current") {
+    list(cpc_data)
+  } else {
+    lapply(paste0(inDir_future, "ms_", gcms, "_", sc, ".rds"), read_rds)
   }
-  all_res_non[[sc]] <- mat_non
+  lat_col <- if (sc == "current") "lat_idx"     else "nex_lat_idx"
+  lon_col <- if (sc == "current") "lon_idx"     else "nex_lon_idx"
 
-  # Tropic
-  mat_tropic <- matrix(NA, nrow = nrow(locs_tropic), ncol = length(ev_cols_tropic),
-                       dimnames = list(NULL, ev_cols_tropic))
-  for (i in seq_len(nrow(locs_tropic))) {
-    loc    <- locs_tropic[i, ]
-    sd_row <- baseline_sd %>% filter(lat_idx == loc$lat_idx, lon_idx == loc$lon_idx)
-    if (nrow(sd_row) == 0) next
-    thr_loc <- thresholds %>%
-      filter(lat_idx == loc$lat_idx, lon_idx == loc$lon_idx) %>%
-      select(md, starts_with("thr"))
-    daily <- if (sc == "current") {
-      cpc_data %>% filter(lat_idx == loc$lat_idx, lon_idx == loc$lon_idx)
-    } else {
-      sc_data %>% filter(nex_lat_idx == loc$nex_lat_idx, nex_lon_idx == loc$nex_lon_idx)
+  # Non-tropic: GCM별 이벤트 발생률 계산 후 평균
+  gcm_mats_non <- lapply(gcm_list, function(gcm_data) {
+    mat <- matrix(NA, nrow = nrow(locs_non), ncol = length(ev_cols_non),
+                  dimnames = list(NULL, ev_cols_non))
+    for (i in seq_len(nrow(locs_non))) {
+      loc    <- locs_non[i, ]
+      sd_row <- baseline_sd %>% filter(lat_idx == loc$lat_idx, lon_idx == loc$lon_idx)
+      if (nrow(sd_row) == 0) next
+      thr_loc <- thresholds %>%
+        filter(lat_idx == loc$lat_idx, lon_idx == loc$lon_idx) %>%
+        select(md, starts_with("thr"))
+      daily <- gcm_data %>% filter(.data[[lat_col]] == loc[[lat_col]],
+                                   .data[[lon_col]] == loc[[lon_col]])
+      if (nrow(daily) == 0) next
+      daily_thr <- daily %>%
+        mutate(md = month(date) * 100L + day(date)) %>%
+        left_join(thr_loc, by = "md")
+      mat[i, ] <- ev_rates_non(daily_thr, loc$grid_lat, yrs, sd_row$sd_tmax, sd_row$sd_tmin)
     }
-    if (nrow(daily) == 0) next
-    daily_thr <- daily %>%
-      mutate(md = month(date) * 100L + day(date)) %>%
-      left_join(thr_loc, by = "md")
-    mat_tropic[i, ] <- ev_rates_tropic(daily_thr, yrs, sd_row$sd_tmax, sd_row$sd_tmin)
-  }
-  all_res_tropic[[sc]] <- mat_tropic
+    mat
+  })
+  all_res_non[[sc]] <- Reduce("+", gcm_mats_non) / length(gcm_mats_non)
 
-  if (!is.null(sc_data)) rm(sc_data)
+  # Tropic: GCM별 이벤트 발생률 계산 후 평균
+  gcm_mats_tropic <- lapply(gcm_list, function(gcm_data) {
+    mat <- matrix(NA, nrow = nrow(locs_tropic), ncol = length(ev_cols_tropic),
+                  dimnames = list(NULL, ev_cols_tropic))
+    for (i in seq_len(nrow(locs_tropic))) {
+      loc    <- locs_tropic[i, ]
+      sd_row <- baseline_sd %>% filter(lat_idx == loc$lat_idx, lon_idx == loc$lon_idx)
+      if (nrow(sd_row) == 0) next
+      thr_loc <- thresholds %>%
+        filter(lat_idx == loc$lat_idx, lon_idx == loc$lon_idx) %>%
+        select(md, starts_with("thr"))
+      daily <- gcm_data %>% filter(.data[[lat_col]] == loc[[lat_col]],
+                                   .data[[lon_col]] == loc[[lon_col]])
+      if (nrow(daily) == 0) next
+      daily_thr <- daily %>%
+        mutate(md = month(date) * 100L + day(date)) %>%
+        left_join(thr_loc, by = "md")
+      mat[i, ] <- ev_rates_tropic(daily_thr, yrs, sd_row$sd_tmax, sd_row$sd_tmin)
+    }
+    mat
+  })
+  all_res_tropic[[sc]] <- Reduce("+", gcm_mats_tropic) / length(gcm_mats_tropic)
 }
 
 

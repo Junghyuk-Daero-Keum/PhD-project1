@@ -154,23 +154,30 @@ fmt_r2 <- function(x) sprintf("%.4f [%.4f, %.4f]",
 compare_pair <- function(label, fA, fB) {
   cat(sprintf("\n========== %s ==========\n", label))
 
-  bA <- bayes_R2(fA); bB <- bayes_R2(fB)
+  bA      <- bayes_R2(fA);               bB      <- bayes_R2(fB)
+  bA_marg <- bayes_R2(fA, re_formula = NA); bB_marg <- bayes_R2(fB, re_formula = NA)
 
-  cat("\n-- Bayesian R^2 (in-sample, mean [95% CI]) --\n")
+  cat("\n-- Bayesian R^2 conditional (in-sample, mean [95% CI]) --\n")
   cat(sprintf("  Model A (ΔAmean only): %s\n", fmt_r2(bA)))
   cat(sprintf("  Model B (full)      : %s\n", fmt_r2(bB)))
+
+  cat("\n-- Bayesian R^2 marginal (fixed effects only, mean [95% CI]) --\n")
+  cat(sprintf("  Model A (ΔAmean only): %s\n", fmt_r2(bA_marg)))
+  cat(sprintf("  Model B (full)      : %s\n", fmt_r2(bB_marg)))
 
   cat("\n-- loo_compare (best listed first; elpd_diff relative to best) --\n")
   cmp <- loo_compare(fA, fB)
   print(cmp)
 
   tibble(
-    subset          = label,
-    bayes_R2_A_mean = bA[1, "Estimate"], bayes_R2_A_low = bA[1, "Q2.5"], bayes_R2_A_high = bA[1, "Q97.5"],
-    bayes_R2_B_mean = bB[1, "Estimate"], bayes_R2_B_low = bB[1, "Q2.5"], bayes_R2_B_high = bB[1, "Q97.5"],
-    best_model      = rownames(cmp)[1],
-    elpd_diff       = cmp[2, "elpd_diff"],
-    se_diff         = cmp[2, "se_diff"]
+    subset               = label,
+    bayes_R2_A_mean      = bA[1, "Estimate"],      bayes_R2_A_low      = bA[1, "Q2.5"],      bayes_R2_A_high      = bA[1, "Q97.5"],
+    bayes_R2_B_mean      = bB[1, "Estimate"],      bayes_R2_B_low      = bB[1, "Q2.5"],       bayes_R2_B_high      = bB[1, "Q97.5"],
+    bayes_R2_marg_A_mean = bA_marg[1, "Estimate"], bayes_R2_marg_A_low = bA_marg[1, "Q2.5"], bayes_R2_marg_A_high = bA_marg[1, "Q97.5"],
+    bayes_R2_marg_B_mean = bB_marg[1, "Estimate"], bayes_R2_marg_B_low = bB_marg[1, "Q2.5"], bayes_R2_marg_B_high = bB_marg[1, "Q97.5"],
+    best_model           = rownames(cmp)[1],
+    elpd_diff            = cmp[2, "elpd_diff"],
+    se_diff              = cmp[2, "se_diff"]
   )
 }
 
