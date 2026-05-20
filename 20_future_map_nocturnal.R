@@ -5,9 +5,8 @@
 ##%######################################################%##
 
 # This script projects population trajectories from 2030 to 2050 under four
-# SSP scenarios and one current trajectory from 2006 to 2025 (CPC),
-# using nocturnal-species Bayesian fits (fit_non_N, fit_tropic_N).
-# Daily climate ensemble data are read from the 10_future_map/ cache.
+# SSP scenarios and one current trajectory from 2006 to 2025 (CPC).
+# Using nocturnal-species Bayesian fits (fit_non_D, fit_tropic_D).
 
 # Directories.
 dataDir   <- "0_data/"
@@ -68,7 +67,7 @@ locs <- locs %>%
   )
 
 
-# Append CPC 2022-2025 to cpc_data.
+# Aaa CPC 2022-2025 to cpc_data.
 cpc_extra_years  <- 2022:2025
 unique_cpc_cells <- locs %>% distinct(lat_idx, lon_idx)
 tmax_dir         <- paste0(dataDir, "tmax/")
@@ -101,7 +100,6 @@ for (yi in seq_along(cpc_extra_years)) {
   }
   cpc_extra_list[[yi]] <- bind_rows(year_list)
   rm(tmax_all, tmin_all)
-  cat("done\n")
 }
 
 cpc_data <- bind_rows(cpc_data, bind_rows(cpc_extra_list)) %>%
@@ -158,7 +156,7 @@ thresholds <- cpc_data %>%
   ungroup()
 
 
-# Helpers.
+# Create function that leave only 3 days or more extreme events.
 consec3 <- function(x) {
   x <- ifelse(is.na(x), FALSE, x)
   r <- rle(x); r$values <- r$values & (r$lengths >= 3); inverse.rle(r)
@@ -266,7 +264,7 @@ build_predictors_loc <- function(loc, daily_loc, transitions) {
 }
 
 
-# Lambda from population-level posterior (re_formula = NA -> fixed effects only).
+# Calculate posterior lambda for each population. No random effects involved.
 predict_lambda <- function(predictors_df, region) {
   fit <- if (region == "non") fit_non else fit_tropic
   nd  <- predictors_df %>%
@@ -331,7 +329,6 @@ future_transitions <- 2031:2050
 future_results     <- locs %>% select(Coordinate, Latitude, Longitude, region)
 
 for (sc in scenarios) {
-  cat(sprintf("\nProjecting %s ...\n", sc))
   gcm_N <- lapply(seq_len(nrow(nex_models)), function(mi) {
     daily <- read_rds(paste0(inDir_map, "ms_", nex_models$model[mi], "_", sc, ".rds"))
     run_pipeline(daily, locs, future_transitions, "nex_lat_idx", "nex_lon_idx")
@@ -416,9 +413,10 @@ combined <- (panels[["current"]] + theme(plot.margin = margin(2, 4, 4, 4))) +
   panels[["ssp370"]] + panels[["ssp585"]] +
   plot_layout(design = layout, heights = c(1, 1, 1))
 
+
+# Save prepared data & clean up.
 ggsave(paste0(outDir, "future_map_nocturnal.png"),
        combined, width = 14, height = 9, dpi = 300, bg = "white")
-
 
 t.end <- Sys.time()
 

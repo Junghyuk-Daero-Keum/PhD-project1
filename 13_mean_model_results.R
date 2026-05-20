@@ -85,7 +85,9 @@ make_ppc <- function(fit, title) {
     labs(title = title, x = "Lambda", y = "Density") +
     theme_classic() +
     theme(plot.title      = element_text(face = "bold", size = 10),
-          legend.position = "none")
+          legend.position = "none",
+          plot.margin     = margin(t = 12, r = 4, b = 4, l = 4)) +
+    coord_cartesian(clip = "off")
 }
 
 ppc_combined <-
@@ -144,6 +146,7 @@ cat(sprintf("  Min Bulk_ESS: %d\n",   min(diag_tbl$Bulk_ESS, na.rm = TRUE)))
 cat(sprintf("  Min Tail_ESS: %d\n",   min(diag_tbl$Tail_ESS, na.rm = TRUE)))
 
 
+# Clean up.
 t.end <- Sys.time()
 
 print(round(t.end - t.start, 0))

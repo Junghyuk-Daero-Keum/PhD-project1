@@ -170,9 +170,10 @@ LPD_biotime_tropic <- LPD_biotime_tropic %>% left_join(diel_lookup, by = "Binomi
 LPD_biotime_non    <- LPD_biotime_non    %>% filter(Lambda != 0)
 LPD_biotime_tropic <- LPD_biotime_tropic %>% filter(Lambda != 0)
 
+
+# Save prepared data & clean up.
 saveRDS(LPD_biotime_non,    file = paste0(outDir, "LPD_biotime_non_9505.rds"))
 saveRDS(LPD_biotime_tropic, file = paste0(outDir, "LPD_biotime_tropic_9505.rds"))
-
 
 t.end <- Sys.time()
 

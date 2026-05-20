@@ -4,9 +4,8 @@
 #                                                          #
 ##%######################################################%##
 
-# Non-tropic, tropic 위치별로 현재(CPC 2006-2025)와 미래의
-# 예측변수(극단이벤트 발생률, Amax, Amin)를 계산해 비교한다.
-# 목적: 미래에 개체군 변화의 메커니즘 파악.
+# This script compute and compare present-day and future predictor values (extreme event rates, ΔAmax, ΔAmin)
+# to identify mechanisms driving projected future population change.
 
 # Directories.
 dataDir      <- "0_data/"
@@ -30,7 +29,7 @@ library(lubridate)
 sessionInfo()
 
 
-# --- 데이터 로드 ---
+# Read required data.
 LPD_non    <- read_rds(paste0(inDir_loc, "LPD_biotime_non.rds"))
 LPD_tropic <- read_rds(paste0(inDir_loc, "LPD_biotime_tropic.rds"))
 coords     <- read_rds(paste0(inDir_cpc, "coords.rds"))
@@ -45,7 +44,7 @@ locs_tropic <- LPD_tropic %>%
   left_join(coords %>% select(Coordinate, lat_idx, lon_idx), by = "Coordinate")
 
 
-# --- CPC 2022-2025 추가 (script 10과 동일) ---
+# Add CPC 2022-2025
 unique_cells <- bind_rows(
   locs_non    %>% distinct(lat_idx, lon_idx),
   locs_tropic %>% distinct(lat_idx, lon_idx)
@@ -73,12 +72,11 @@ cpc_data <- cpc_data %>%
   arrange(lat_idx, lon_idx, date)
 
 
-# --- Thresholds & baseline SD (script 10과 동일) ---
+# Thresholds & baseline SD 
 md_seq <- as.integer(format(seq(as.Date("1994-01-01"), as.Date("1994-12-31"), by = "day"), "%m%d"))
 n_md   <- length(md_seq)
 md_win <- lapply(seq_len(n_md), function(i) md_seq[((i - 1 + (-7:7)) %% n_md) + 1L])
 
-cat("Thresholds 계산 중...\n")
 thresholds <- cpc_data %>%
   group_by(lat_idx, lon_idx) %>%
   group_modify(function(df, ...) {
@@ -105,7 +103,7 @@ baseline_sd <- cpc_data %>%
   summarise(sd_tmax = sd(mx), sd_tmin = sd(mn), .groups = "drop")
 
 
-# --- NEX 격자 인덱스 추가 ---
+# Add NEX grid indices.
 nex_lat <- seq(-59.875, 89.875, by = .25)
 nex_lon <- seq(.125, 359.875, by = .25)
 
@@ -120,13 +118,13 @@ locs_non    <- add_nex_idx(locs_non)
 locs_tropic <- add_nex_idx(locs_tropic)
 
 
-# --- 이벤트 계산 함수 ---
+# Create event rate functions
 flag3 <- function(x) {
   x <- ifelse(is.na(x), FALSE, x)
   r <- rle(x); r$values <- r$values & (r$lengths >= 3); inverse.rle(r)
 }
 
-# Non-tropic: 8개 계절별 이벤트 + Amax, Amin
+# Non-tropic: 8 seasonal event + ΔAmax, ΔAmin
 ev_rates_non <- function(daily_thr, glat, yrs, sd_tmax, sd_tmin) {
   ev <- daily_thr %>%
     mutate(hw_tx = flag3(tmax >= thr_tmax_hw), cs_tx = flag3(tmax <= thr_tmax_cs),
@@ -162,7 +160,7 @@ ev_rates_non <- function(daily_thr, glat, yrs, sd_tmax, sd_tmin) {
     Amin = mean(ann$Amin[ann$yr %in% yrs], na.rm = TRUE))
 }
 
-# Tropic: 4개 연간 이벤트 + Amax, Amin
+# Tropic: 4 annual event + ΔAmax, ΔAmin
 ev_rates_tropic <- function(daily_thr, yrs, sd_tmax, sd_tmin) {
   ev <- daily_thr %>%
     mutate(hw_tx = flag3(tmax >= thr_tmax_hw), cs_tx = flag3(tmax <= thr_tmax_cs),
@@ -189,7 +187,7 @@ ev_rates_tropic <- function(daily_thr, yrs, sd_tmax, sd_tmin) {
 }
 
 
-# --- 현재 + 미래 예측변수 계산 ---
+# Compute present and future predictors 
 gcms      <- c("GFDL-ESM4", "MRI-ESM2-0", "UKESM1-0-LL")
 scenarios <- c("ssp126", "ssp245", "ssp370", "ssp585")
 ev_cols_non    <- c("SDHW", "SDCS", "WDHW", "WDCS", "SNHW", "SNCS", "WNHW", "WNCS", "Amax", "Amin")
@@ -199,7 +197,7 @@ all_res_non    <- list()
 all_res_tropic <- list()
 
 for (sc in c("current", scenarios)) {
-  cat(sprintf("\n%s 처리 중...\n", sc))
+  cat(sprintf("\nProcessing %s ...\n", sc))
 
   yrs <- if (sc == "current") 2006:2025 else 2031:2050
 
@@ -211,7 +209,7 @@ for (sc in c("current", scenarios)) {
   lat_col <- if (sc == "current") "lat_idx"     else "nex_lat_idx"
   lon_col <- if (sc == "current") "lon_idx"     else "nex_lon_idx"
 
-  # Non-tropic: GCM별 이벤트 발생률 계산 후 평균
+  # Non-tropic: compute event rates per GCM then average
   gcm_mats_non <- lapply(gcm_list, function(gcm_data) {
     mat <- matrix(NA, nrow = nrow(locs_non), ncol = length(ev_cols_non),
                   dimnames = list(NULL, ev_cols_non))
@@ -234,7 +232,7 @@ for (sc in c("current", scenarios)) {
   })
   all_res_non[[sc]] <- Reduce("+", gcm_mats_non) / length(gcm_mats_non)
 
-  # Tropic: GCM별 이벤트 발생률 계산 후 평균
+  # Tropic: compute event rates per GCM then average
   gcm_mats_tropic <- lapply(gcm_list, function(gcm_data) {
     mat <- matrix(NA, nrow = nrow(locs_tropic), ncol = length(ev_cols_tropic),
                   dimnames = list(NULL, ev_cols_tropic))
@@ -259,7 +257,7 @@ for (sc in c("current", scenarios)) {
 }
 
 
-# --- 결과 요약 출력 및 저장 ---
+# Summarise, print and save results
 summarise_res <- function(all_res, ev_cols, scenarios) {
   bind_rows(
     lapply(names(all_res), function(sc)
@@ -275,10 +273,10 @@ summarise_res <- function(all_res, ev_cols, scenarios) {
 result_non    <- summarise_res(all_res_non,    ev_cols_non,    scenarios)
 result_tropic <- summarise_res(all_res_tropic, ev_cols_tropic, scenarios)
 
-cat("\n\n=== Non-tropic: 예측변수 현재/미래 평균 ===\n")
+cat("\n\n=== Non-tropic: mean predictor values (present / future) ===\n")
 print(result_non, n = Inf)
 
-cat("\n=== Non-tropic: 변화량 (future - current) ===\n")
+cat("\n=== Non-tropic: change (future - current) ===\n")
 cur_non <- result_non %>% filter(scenario == "current") %>%
   select(all_of(ev_cols_non)) %>% unlist()
 result_non %>%
@@ -286,10 +284,10 @@ result_non %>%
   mutate(across(all_of(ev_cols_non), ~ round(.x - cur_non[[cur_column()]], 3))) %>%
   print(n = Inf)
 
-cat("\n\n=== Tropic: 예측변수 현재/미래 평균 ===\n")
+cat("\n\n=== Tropic: mean predictor values (present / future) ===\n")
 print(result_tropic, n = Inf)
 
-cat("\n=== Tropic: 변화량 (future - current) ===\n")
+cat("\n=== Tropic: change (future - current) ===\n")
 cur_tropic <- result_tropic %>% filter(scenario == "current") %>%
   select(all_of(ev_cols_tropic)) %>% unlist()
 result_tropic %>%
@@ -297,9 +295,10 @@ result_tropic %>%
   mutate(across(all_of(ev_cols_tropic), ~ round(.x - cur_tropic[[cur_column()]], 3))) %>%
   print(n = Inf)
 
+
+# Save prepared data & clean up.
 write_csv(result_non,    paste0(outDir, "predictor_comparison_non.csv"))
 write_csv(result_tropic, paste0(outDir, "predictor_comparison_tropic.csv"))
-
 
 t.end <- Sys.time()
 
