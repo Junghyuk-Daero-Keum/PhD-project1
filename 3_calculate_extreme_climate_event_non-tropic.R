@@ -46,29 +46,29 @@ cpc_data_non <- cpc_data %>%
 
 
 # Get reference calendar.
-# 365 calendar-day codes (MMDD integer), 
-# using a non-leap year so Feb 29 is excluded by construction (cpc_data has Feb 29 removed already).
-# Could be any non-leap year instead of 1994.
+# Transform date into MMDD code based on 365 day calendar (29 Feb data has been removed already).
+# Use any non-leap year for backbone.
 # 1994 is my birth year.
 md_seq <- as.integer(format(seq(as.Date("1994-01-01"),
                                 as.Date("1994-12-31"), by = "day"),
                             "%m%d"))
 n_md <- length(md_seq)  
 
-# For each calendar day (index 1..365), pre-compute the 15 md codes inside
+# For each calendar day (index 1..365), create function to pre-compute the 15 md codes inside
 # its centred 15-day window.
 md_window <- lapply(seq_len(n_md), function(i) {
   md_seq[((i - 1 + (-7:7)) %% n_md) + 1L]
 })
 
-# Retain only runs of >= 3 consecutive days
-flag_consec3 <- function(x) {
+# Create function to retain only runs of >= 3 consecutive days of extreme event.
+consec3 <- function(x) {
   x <- ifelse(is.na(x), FALSE, x)
   r <- rle(x)
   r$values <- r$values & (r$lengths >= 3)
   inverse.rle(r)
 }
 
+# Create function identifying extreme events.
 compute_cell_events <- function(cell_df) {
   cell_df <- cell_df %>% mutate(md = month(date) * 100L + day(date))
   b <- cell_df %>% filter(year(date) >= 1980, year(date) <= 2000)
@@ -92,23 +92,21 @@ compute_cell_events <- function(cell_df) {
     arrange(date) %>%
     left_join(thr, by = "md") %>%
     mutate(
-      tmax_hw_e = flag_consec3(tmax >= thr_tmax_hw),
-      tmax_cs_e = flag_consec3(tmax <= thr_tmax_cs),
-      tmin_hw_e = flag_consec3(tmin >= thr_tmin_hw),
-      tmin_cs_e = flag_consec3(tmin <= thr_tmin_cs)
+      tmax_hw_e = consec3(tmax >= thr_tmax_hw),
+      tmax_cs_e = consec3(tmax <= thr_tmax_cs),
+      tmin_hw_e = consec3(tmin >= thr_tmin_hw),
+      tmin_cs_e = consec3(tmin <= thr_tmin_cs)
     ) %>%
     select(date, tmax_hw_e, tmax_cs_e, tmin_hw_e, tmin_cs_e)
 }
 
-cat(sprintf("Computing thresholds and events for %d grid cells...\n",
-            n_distinct(paste(cpc_data_non$lat_idx, cpc_data_non$lon_idx))))
 cpc_events <- cpc_data_non %>%
   group_by(lat_idx, lon_idx) %>%
   group_modify(~ compute_cell_events(.x)) %>%
   ungroup()
 
 
-# Attach hemisphere (grid_lat) and assign calendar-year season label.
+# Attach hemisphere (grid_lat) and assign season.
 cpc_events <- cpc_events %>%
   left_join(coords_non %>% distinct(lat_idx, lon_idx, grid_lat),
             by = c("lat_idx", "lon_idx")) %>%
@@ -126,7 +124,7 @@ cpc_events <- cpc_events %>%
   filter(!is.na(season))
 
 
-# One event day within (grid, year, season) => event occurred that season.
+# One event day => event occurred that season.
 event_wide <- cpc_events %>%
   group_by(lat_idx, lon_idx, yr, season) %>%
   summarise(

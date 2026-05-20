@@ -40,7 +40,7 @@ biotime_allrawdata <- biotime_allrawdata %>% filter(STUDY_ID == '275'|STUDY_ID =
 
 # Read in and subset "species" file to only contain reptiles.
 # For some species, class is 'Squamata' and not 'Reptilia' which is an obvious error.
-# Fix it
+# Fix it.
 biotime_species <- read_csv(paste0(dataDir, "species.csv"))
 
 biotime_species <- biotime_species %>%
@@ -267,14 +267,19 @@ LPD_biotime <- LPD_biotime %>%
   select(-Abundance)
 
 # Check lambda distribution.
-ggplot(LPD_biotime, aes(x = Lambda)) +
+lamda_hist <- ggplot(LPD_biotime, aes(x = Lambda)) +
   geom_histogram(bins = 50, fill = "steelblue", color = "white") +
-  geom_vline(xintercept = 0, linetype = "dashed", color = "red") +
   coord_cartesian(xlim = c(-1, 1)) +
-  labs(x = NULL, y = NULL) +
-  theme_minimal()
+  labs(x = "Lambda", y = "Frequency") +
+  theme_minimal() +
+  theme(axis.title.x = element_text(margin = margin(t = 12)),
+        axis.title.y = element_text(margin = margin(r = 12)))
+  
+lamda_hist
 
 # Save prepared data & clean up.
+ggsave(paste0(outDir, "lambda_hist.png"),
+       lamda_hist, width = 6, height = 4, dpi = 300, bg = "white")
 saveRDS(object = LPD_biotime, file = paste0(outDir, "LPD_biotime.rds"))
 
 t.end <- Sys.time()

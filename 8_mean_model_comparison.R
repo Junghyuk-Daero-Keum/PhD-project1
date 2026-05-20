@@ -1,13 +1,10 @@
 ##%######################################################%##
 #                                                          #
-####                Mean model comaprison               ####
+####                Mean model comparison               ####
 #                                                          #
 ##%######################################################%##
 
-# This script compares the explanatory power between mean models and climate variable models.
-
-# 이 코드 전반적으로 다듬어야 함. 너무 AI 티 나. 
-# 뭐 다른 것도 마찬가지지만만
+# This script compares the explanatory power between mean-temp only models and full models.
 
 # Directories.
 dataDir <- "0_data/"

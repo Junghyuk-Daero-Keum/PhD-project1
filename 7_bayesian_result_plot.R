@@ -25,7 +25,7 @@ library(patchwork)
 
 sessionInfo()
 
-
+# Load required data
 fit_non      <- read_rds(paste0(inDir, "fit_non.rds"))
 fit_non_D    <- read_rds(paste0(inDir, "fit_non_D.rds"))
 fit_tropic   <- read_rds(paste0(inDir, "fit_tropic.rds"))
@@ -35,8 +35,7 @@ fit_tropic_D <- read_rds(paste0(inDir, "fit_tropic_D.rds"))
 # Lambda to population change (%).
 pct <- function(l) (10^l - 1) * 100
 
-# Keep fixed effect if 95% CI excludes zero. brms names categorical coefs with the
-# non-reference level appended (e.g. SDHWY); strip that to recover the variable name.
+# Keep only significant fixed effects (i.e., 95% CI does not overlap 0). 
 var_order <- c("ΔAmax", "ΔAmin",
                "SNCS", "WDCS", "SDHW", "SDCS", "WDHW", "SNHW", "WNHW", "WNCS",
                "DHW", "DCS", "NHW", "NCS")

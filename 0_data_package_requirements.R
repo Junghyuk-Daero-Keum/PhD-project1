@@ -6,7 +6,7 @@
 
 # This script details all of the datasets and R packages required to 
 # run the analyses associated with the paper by Keum et al on the
-# effects of climate change variables on reptile population  trends.
+# effects of climate change variables on reptile population trends.
 
 outDir <- "0_data_package_requirements/"
 
@@ -48,15 +48,15 @@ print(t.start)
 # THE REPTILE DATABASE - Reptile taxanomy
 # http://www.reptile-database.org/data/
 
-# The Global Assessment of Reptile Distributions (GARD) - Reptile ditribution data
+# The Global Assessment of Reptile Distributions (GARD) - Reptile distribution data
 # http://www.gardinitiative.org/
 
 
 ############ 2. Data to be used ############
 
-# The datasets listed above are often large, containing many files. 
+# The datasets listed above are often large. And contain many files. 
 # The specific files to be extracted are detailed below.
-# Extracted files should be saved to the 0_data/ folder defined below.
+# Extracted files should be saved in the 0_data/ folder defined below.
 
 # Living Planet Index
 # "LPD_2024_public.csv" single file
@@ -94,6 +94,7 @@ datadir <- "0_data/"
 
 if(!dir.exists(datadir)) dir.create(datadir)
 
+# Daily maximum and minimum temperature data from CPC are stored separately in the tmax/ and tmin/ folders within 0_data/.
 
 # To see a list of all R packages used in this work, please run the following code from a 
 # working directory containing all scripts:

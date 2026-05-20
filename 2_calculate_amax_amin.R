@@ -4,7 +4,7 @@
 #                                                          #
 ##%######################################################%##
 
-# This script calculates ΔAmax and ΔAmin for every location on the dataset (i.e., LPD_biotime).
+# This script calculates ΔAmax and ΔAmin for every location in the dataset (i.e., LPD_biotime).
 
 # Directories.
 dataDir <- "0_data/"
@@ -35,7 +35,7 @@ LPD_biotime <- LPD_biotime %>%
   ungroup() %>%
   relocate(Coordinate, .before = Latitude)
 
-# Climate data available from 1979 onwards; remove records requiring earlier data.
+# Climate data is available from 1979 onwards; remove population records requiring earlier data.
 LPD_biotime <- LPD_biotime %>%
   filter(Year >= 1983) 
 
@@ -65,7 +65,6 @@ for (var in c("tmax", "tmin")) {
     }
   }
 }
-cat("All CPC files ready.\n")
 
 # Transform LPD_biotime coordinates to CPC grid cells.
 coords <- LPD_biotime %>%
@@ -81,7 +80,6 @@ coords <- LPD_biotime %>%
 # Build land mask & validate grid cells.
 # Read one time slice (Jul 13; My birth day) from every year.
 # A cell is "land" only if it has valid data in ALL years.
-cat("Building land mask...\n")
 land_mask <- matrix(TRUE, nrow = 720, ncol = 360)  # [lon, lat]
 
 for (y in cpc_years) {
@@ -96,7 +94,6 @@ for (y in cpc_years) {
 # Validate each coordinate's grid cell.
 # If ocean, reassign to the nearest adjacent land cell (N/S/E/W).
 # If no adjacent land cell exists (e.g., remote island), drop the coordinate.
-cat("Validating grid assignments...\n")
 coords$reassigned <- FALSE
 coords$valid <- TRUE
 
@@ -137,17 +134,14 @@ cat(sprintf("  Valid: %d | Reassigned: %d | Dropped: %d\n",
             nrow(coords), sum(coords$reassigned), nrow(dropped_coords)))
 
 
-# Read tmax & tmin from local NetCDF files.
+# Read tmax & tmin for population locations from NetCDF files.
 unique_cells <- coords %>% distinct(lat_idx, lon_idx)
-cat(sprintf("Reading CPC data for %d unique grid cells across %d years...\n",
-            nrow(unique_cells), length(cpc_years)))
 
 cpc_list <- vector("list", length(cpc_years))
 
 for (yi in seq_along(cpc_years)) {
   y <- cpc_years[yi]
-  cat(sprintf("[%02d/%d] %d ... ", yi, length(cpc_years), y))
-
+  
   nc_tmax <- nc_open(paste0(tmax_dir, "tmax.", y, ".nc"))
   nc_tmin <- nc_open(paste0(tmin_dir, "tmin.", y, ".nc"))
   ndays <- nc_tmax$dim$time$len
@@ -175,8 +169,7 @@ for (yi in seq_along(cpc_years)) {
   }
 
   cpc_list[[yi]] <- bind_rows(year_list)
-  cat("done\n")
-
+  
   rm(tmax_all, tmin_all)
 }
 
@@ -199,8 +192,6 @@ official_missing <- as.Date(c(
 ))
 
 # Check missing-dates.
-cat("\n=== Missing-data diagnostic (pre-imputation) ===\n")
-
 missing_rows <- cpc_data %>% filter(is.na(tmax) | is.na(tmin))
 na_tmax <- sum(is.na(missing_rows$tmax))
 na_tmin <- sum(is.na(missing_rows$tmin))
@@ -232,12 +223,10 @@ if (length(additional_dates) > 0) {
 } else {
   cat("  No additional missing beyond official dates.\n")
 }
-cat("=== End diagnostic ===\n\n")
+
 
 
 # Linear imputation for missing dates.
-cat("Applying linear imputation for 24 official missing dates...\n")
-
 cpc_data <- cpc_data %>%
   group_by(lat_idx, lon_idx) %>%
   arrange(date) %>%

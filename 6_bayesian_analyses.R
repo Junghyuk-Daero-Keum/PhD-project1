@@ -4,7 +4,7 @@
 #                                                          #
 ##%######################################################%##
 
-# This script runs bayesian analyses.
+# This script runs main bayesian analyses.
 
 # Directories.
 dataDir <- "0_data/"
@@ -20,6 +20,9 @@ print(t.start)
 
 # Load required libraries.
 library(tidyverse)
+library(brms)
+library(nlme)
+library(car)
 
 sessionInfo()
 
@@ -30,25 +33,13 @@ LPD_biotime_tropic <- read_rds(paste0(inDir, "LPD_biotime_tropic.rds"))
 
 
 # Subset by diel pattern.
-# Rows with NA Activity_time are kept only in the all-species fits.
 LPD_biotime_non_D    <- LPD_biotime_non    %>% filter(Activity_time == "Diurnal")
 LPD_biotime_non_N    <- LPD_biotime_non    %>% filter(Activity_time == "Nocturnal")
 LPD_biotime_tropic_D <- LPD_biotime_tropic %>% filter(Activity_time == "Diurnal")
 LPD_biotime_tropic_N <- LPD_biotime_tropic %>% filter(Activity_time == "Nocturnal")
 
 
-# Load analysis libraries.
-library(brms)
-library(nlme)
-library(car)
-
-
 # Model formulas.
-# Non-tropic: 8 seasonal HW/CS indicators (SDHW/SDCS/WDHW/WDCS/SNHW/SNCS/WNHW/WNCS).
-# Tropic:    4 year-round HW/CS indicators (DHW/DCS/NHW/NCS).
-# Random intercepts for species (Binomial), location (Coordinate), and time
-# series (Time_series_id).
-# Backticks around Delta-prefixed column names keep the formula parser happy.
 formula_non <- Lambda ~ `ΔAmax` + `ΔAmin` +
   SDHW + SDCS + WDHW + WDCS + SNHW + SNCS + WNHW + WNCS +
   (1 | Binomial) + (1 | Coordinate) + (1 | Time_series_id)
@@ -60,7 +51,6 @@ formula_tropic <- Lambda ~ `ΔAmax` + `ΔAmin` +
 
 # Fit Bayesian hierarchical models.
 # brms defaults: 4 chains, 2000 iterations (1000 warmup + 1000 sampling).
-# This block is the long-running step -- expect tens of minutes per model.
 n_cores <- parallel::detectCores()
 
 fit_non      <- brm(formula_non,    data = LPD_biotime_non,      cores = n_cores)
@@ -101,10 +91,8 @@ lme_tropic_N <- lme(fixed_tropic, random = rand, data = LPD_biotime_tropic_N)
 
 # Print lme summaries and VIFs.
 print_lme <- function(label, m) {
-  cat(sprintf("\n=== lme: %s ===\n", label))
   print(summary(m))
-  cat("VIF:\n"); print(vif(m))
-}
+  }
 print_lme("non-tropic (all)",       lme_non)
 print_lme("non-tropic (Diurnal)",   lme_non_D)
 print_lme("non-tropic (Nocturnal)", lme_non_N)

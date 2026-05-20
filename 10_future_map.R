@@ -184,7 +184,7 @@ thresholds <- cpc_data %>%
 
 
 # Helpers.
-flag_consec3 <- function(x) {
+consec3 <- function(x) {
   x <- ifelse(is.na(x), FALSE, x)
   r <- rle(x); r$values <- r$values & (r$lengths >= 3); inverse.rle(r)
 }
@@ -193,10 +193,10 @@ flag_consec3 <- function(x) {
 events_non_year <- function(df, grid_lat) {
   df %>%
     arrange(date) %>%
-    mutate(tmax_hw_e = flag_consec3(tmax >= thr_tmax_hw),
-           tmax_cs_e = flag_consec3(tmax <= thr_tmax_cs),
-           tmin_hw_e = flag_consec3(tmin >= thr_tmin_hw),
-           tmin_cs_e = flag_consec3(tmin <= thr_tmin_cs),
+    mutate(tmax_hw_e = consec3(tmax >= thr_tmax_hw),
+           tmax_cs_e = consec3(tmax <= thr_tmax_cs),
+           tmin_hw_e = consec3(tmin >= thr_tmin_hw),
+           tmin_cs_e = consec3(tmin <= thr_tmin_cs),
            yr        = year(date),
            season    = case_when(
              grid_lat > 0 & month(date) %in% c(6, 7, 8)  ~ "S",
@@ -220,10 +220,10 @@ events_non_year <- function(df, grid_lat) {
 events_tropic_year <- function(df) {
   df %>%
     arrange(date) %>%
-    mutate(tmax_hw_e = flag_consec3(tmax >= thr_tmax_hw),
-           tmax_cs_e = flag_consec3(tmax <= thr_tmax_cs),
-           tmin_hw_e = flag_consec3(tmin >= thr_tmin_hw),
-           tmin_cs_e = flag_consec3(tmin <= thr_tmin_cs),
+    mutate(tmax_hw_e = consec3(tmax >= thr_tmax_hw),
+           tmax_cs_e = consec3(tmax <= thr_tmax_cs),
+           tmin_hw_e = consec3(tmin >= thr_tmin_hw),
+           tmin_cs_e = consec3(tmin <= thr_tmin_cs),
            yr        = year(date)) %>%
     group_by(yr) %>%
     summarise(DHW = if_else(any(tmax_hw_e), "Y", "N"),
