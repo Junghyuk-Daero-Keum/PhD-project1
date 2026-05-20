@@ -32,10 +32,11 @@ LPD_biotime_non    <- read_rds(paste0(inDir_LPD_biotime, "LPD_biotime_non.rds"))
 LPD_biotime_tropic <- read_rds(paste0(inDir_LPD_biotime, "LPD_biotime_tropic.rds"))
 
 
-# Compute ΔAmean (same pipeline as ΔAmax/ΔAmin in script 2 but on daily tmean).
+# Calculate ΔAmean (same pipeline as ΔAmax/ΔAmin in script 2 but on daily mean temp.).
 coords   <- read_rds(paste0(inDir_amean, "coords.rds"))
 cpc_data <- read_rds(paste0(inDir_amean, "cpc_data.rds"))
 
+# Mean temp. is calculated as mean of max and min temp.
 cpc_data <- cpc_data %>% mutate(tmean = (tmax + tmin) / 2)
 
 annual_means_tmean <- cpc_data %>%
@@ -48,6 +49,7 @@ baseline_tmean <- annual_means_tmean %>%
   group_by(lat_idx, lon_idx) %>%
   summarise(baseline_sd_tmean = sd(mean_tmean), .groups = "drop")
 
+# Function to calculate ΔAmean.
 attach_Amean <- function(df) {
   df %>%
     left_join(coords %>% select(Coordinate, lat_idx, lon_idx), by = "Coordinate") %>%
@@ -71,7 +73,7 @@ stopifnot(!anyNA(LPD_biotime_non$ΔAmean),
 rm(cpc_data, annual_means_tmean, baseline_tmean)
 
 
-# Subset by diel pattern. Rows with NA Activity_time kept only in the all-species fits.
+# Subset by diel pattern.
 LPD_biotime_non_D    <- LPD_biotime_non    %>% filter(Activity_time == "Diurnal")
 LPD_biotime_non_N    <- LPD_biotime_non    %>% filter(Activity_time == "Nocturnal")
 LPD_biotime_tropic_D <- LPD_biotime_tropic %>% filter(Activity_time == "Diurnal")
@@ -100,7 +102,7 @@ cat("\n=== Model A: tropic     (Diurnal)   ===\n"); print(summary(fitA_tropic_D)
 cat("\n=== Model A: tropic     (Nocturnal) ===\n"); print(summary(fitA_tropic_N))
 
 
-# Load Model B fits from script 6 output.
+# Load Model B (original full model) fits from script 6 output.
 fitB_non      <- read_rds(paste0(inDir_bayesian, "fit_non.rds"))
 fitB_non_D    <- read_rds(paste0(inDir_bayesian, "fit_non_D.rds"))
 fitB_non_N    <- read_rds(paste0(inDir_bayesian, "fit_non_N.rds"))

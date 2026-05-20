@@ -30,9 +30,8 @@ library(ncdf4)
 library(brms)
 library(patchwork)
 library(sf)
-
-if (!requireNamespace("rnaturalearth", quietly = TRUE))
-  install.packages("rnaturalearth", repos = "https://cloud.r-project.org")
+library(rnaturalearth)
+library(rnaturalearthdata)
 
 sessionInfo()
 
@@ -357,8 +356,8 @@ shape_map <- c(up = 24, down = 25, stable = 21)
 fill_map  <- c(up = "#1f4ea1", down = "#b00026", stable = "white")
 color_map <- c(up = "#1f4ea1", down = "#b00026", stable = "black")
 
-world_sf <- rnaturalearth::ne_countries(scale = "small", returnclass = "sf")
-coast_sf <- rnaturalearth::ne_coastline(scale = "small", returnclass = "sf")
+world_sf <- ne_countries(scale = "small", returnclass = "sf")
+coast_sf <- ne_coastline(scale = "small", returnclass = "sf")
 
 panel_plot <- function(df, label) {
   df <- df %>% filter(!is.na(status)) %>%

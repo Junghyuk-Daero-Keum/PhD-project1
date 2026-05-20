@@ -5,14 +5,8 @@
 ##%######################################################%##
 
 # This script projects population trajectories from 2030 to 2050 under four
-# SSP scenarios (NEX-GDDP-CMIP6 ensemble of GFDL-ESM4, MRI-ESM2-0, UKESM1-0-LL)
-# and one current trajectory from 2006 to 2025 (CPC), then plots the
-# end-state population sizes on a 5-panel world map.
-# Hypothetical species A starts at size 100 at every population's location;
-# yearly Lambda is the population-level posterior mean of the all-species
-# fits in script 6 (re_formula = NA).
-# Final classification: > +10% blue triangle up, > -10% red triangle down,
-# otherwise white circle with black border.
+# SSP scenarios and one current trajectory from 2006 to 2025 (CPC).
+
 
 # Directories.
 dataDir   <- "0_data/"
@@ -35,9 +29,8 @@ library(brms)
 library(patchwork)
 library(sf)
 library(furrr)
-
-if (!requireNamespace("rnaturalearth", quietly = TRUE))
-  install.packages("rnaturalearth", repos = "https://cloud.r-project.org")
+library(rnaturalearth)
+library(rnaturalearthdata)
 
 sessionInfo()
 
@@ -51,8 +44,7 @@ fit_non            <- read_rds(paste0(inDir_fit, "fit_non.rds"))
 fit_tropic         <- read_rds(paste0(inDir_fit, "fit_tropic.rds"))
 
 
-# Locations to project. region: 'non' uses fit_non + 8 seasonal events;
-# 'tropic' uses fit_tropic + 4 year-round events.
+# Locations to project. 
 locs <- bind_rows(
   LPD_biotime_non    %>% distinct(Coordinate, Latitude, Longitude),
   LPD_biotime_tropic %>% distinct(Coordinate, Latitude, Longitude)
@@ -75,7 +67,7 @@ locs <- locs %>%
   )
 
 
-# Extend CPC tmax/tmin downloads through 2025 (script 2 covered 1979-2021).
+# Extend CPC tmax/tmin downloads until 2025 if required (script 2 covered 1979-2021).
 cpc_extra_years <- 2022:2025
 download_base   <- "https://downloads.psl.noaa.gov/Datasets/cpc_global_temp/"
 tmax_dir <- paste0(dataDir, "tmax/")
@@ -136,7 +128,7 @@ cpc_data <- bind_rows(cpc_data, bind_rows(cpc_extra_list)) %>%
 rm(cpc_extra_list)
 
 
-# Baseline (1980-2000) annual-mean SD per CPC cell.
+# Baseline (1980-2000) annual-mean and SD.
 baseline_sd <- cpc_data %>%
   filter(year(date) >= 1980, year(date) <= 2000) %>%
   mutate(year = year(date)) %>%
@@ -150,7 +142,7 @@ baseline_sd <- cpc_data %>%
             .groups = "drop")
 
 
-# Per-cell calendar-day thresholds (10/90 percentile within centred 15-day window).
+# Calculate thresholds for extreme events.
 md_seq    <- as.integer(format(seq(as.Date("1994-01-01"),
                                    as.Date("1994-12-31"), by = "day"),
                                "%m%d"))
@@ -183,7 +175,7 @@ thresholds <- cpc_data %>%
   ungroup()
 
 
-# Helpers.
+# Create function to leave only 3 days or more extreme event.
 consec3 <- function(x) {
   x <- ifelse(is.na(x), FALSE, x)
   r <- rle(x); r$values <- r$values & (r$lengths >= 3); inverse.rle(r)
@@ -234,7 +226,7 @@ events_tropic_year <- function(df) {
 }
 
 
-# NEX-GDDP retrieval setup (AWS S3 mirror; download per-file then read locally).
+# NEX-GDDP online retrieval setup (AWS S3 mirror; download per-file then read locally).
 nex_base <- "https://nex-gddp-cmip6.s3.us-west-2.amazonaws.com/NEX-GDDP-CMIP6/"
 
 nex_models <- tibble(
@@ -264,11 +256,11 @@ read_nex_year <- function(model_row, scenario, year, var, cells) {
   ndays <- nc$dim$time$len
   dates <- seq(as.Date(paste0(year, "-01-01")), by = "day", length.out = ndays)
 
-  # Chunks are (lon, lat, 1day) so any partial spatial read decompresses every
-  # day chunk; read the whole cube once and index in R instead.
+  # Chunks are 1 day slice from NetCDF files.
+  # Read the whole year data at once and index in R instead.
   arr <- ncvar_get(nc, var)
-  arr[arr < -1e30] <- NA
-  arr <- arr - 273.15
+  arr[arr < -1e30] <- NA # Change missing value into NA
+  arr <- arr - 273.15 # Kelvin -> celcius
   nc_close(nc)
 
   out_list <- vector("list", nrow(cells))
@@ -324,8 +316,8 @@ fetch_scenario_caches <- function(scenario) {
 }
 
 
-# Per-location predictor table for given transition years.
-# transitions: vector of years Y; predictors use (Y, Y-4) means and events of Y-1.
+# Set time frame for given year.
+# For year Y: ΔAmax and ΔAmin use (Y, Y-4) while extreme events are based on Y-1.
 build_predictors_loc <- function(loc, daily_loc, transitions) {
   ann <- daily_loc %>%
     mutate(year = year(date)) %>%
@@ -368,7 +360,7 @@ build_predictors_loc <- function(loc, daily_loc, transitions) {
 }
 
 
-# Lambda from population-level posterior (re_formula = NA -> fixed effects only).
+# Calculate posterior lambda for each population. No random effects involved.
 predict_lambda <- function(predictors_df, region) {
   fit <- if (region == "non") fit_non else fit_tropic
   nd  <- predictors_df %>%
@@ -378,7 +370,7 @@ predict_lambda <- function(predictors_df, region) {
   colMeans(pe)
 }
 
-# Compound population from start size 100 across given transitions.
+# Population start size 100.
 evolve_population <- function(predictors_df, region, start_size = 100) {
   lam <- predict_lambda(predictors_df, region)
   if (anyNA(lam)) return(NA_real_)
@@ -441,7 +433,7 @@ classify <- function(N) case_when(
   TRUE      ~ "stable"
 )
 
-# Future projections: 2030 -> 2050 (transitions = 2031:2050).
+# Future projections: 2030 -> 2050.
 # Per-GCM pipeline independently; average final N across GCMs, then classify.
 future_transitions <- 2031:2050
 future_results     <- locs %>% select(Coordinate, Latitude, Longitude, region)
@@ -458,7 +450,7 @@ for (sc in scenarios) {
 }
 
 
-# Current map: 2006-2025 using CPC (transitions = 2006:2025).
+# Current map: 2006-2025 using CPC.
 cpc_recent <- cpc_data %>% filter(year(date) >= 2002, year(date) <= 2025)
 N_cur <- run_pipeline(cpc_recent, locs, transitions = 2006:2025,
                       "lat_idx", "lon_idx")
@@ -472,8 +464,8 @@ shape_map <- c(up = 24, down = 25, stable = 21)
 fill_map  <- c(up = "#1f4ea1", down = "#b00026", stable = "white")
 color_map <- c(up = "#1f4ea1", down = "#b00026", stable = "black")
 
-world_sf    <- rnaturalearth::ne_countries(scale = "small", returnclass = "sf")
-coast_sf    <- rnaturalearth::ne_coastline(scale = "small", returnclass = "sf")
+world_sf    <- ne_countries(scale = "small", returnclass = "sf")
+coast_sf    <- ne_coastline(scale = "small", returnclass = "sf")
 
 panel_plot <- function(df, label) {
   df <- df %>% filter(!is.na(status)) %>%
@@ -534,9 +526,10 @@ combined <- (panels[["current"]] + theme(plot.margin = margin(2, 4, 4, 4))) +
   panels[["ssp370"]] + panels[["ssp585"]] +
   plot_layout(design = layout, heights = c(1, 1, 1))
 
+
+# Save prepared data & clean up.
 ggsave(paste0(outDir, "future_map.png"),
        combined, width = 14, height = 9, dpi = 300, bg = "white")
-
 
 t.end <- Sys.time()
 

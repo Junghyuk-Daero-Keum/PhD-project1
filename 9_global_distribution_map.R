@@ -24,11 +24,8 @@ library(sf)
 library(fasterize)
 library(terra)
 library(patchwork)
-
-if (!requireNamespace("rnaturalearth", quietly = TRUE))
-  install.packages("rnaturalearth", repos = "https://cloud.r-project.org")
-if (!requireNamespace("rnaturalearthdata", quietly = TRUE))
-  install.packages("rnaturalearthdata", repos = "https://cloud.r-project.org")
+library(rnaturalearth)
+library(rnaturalearthdata)
 
 sessionInfo()
 
@@ -61,7 +58,7 @@ rich_df <- as.data.frame(richness, xy = TRUE, na.rm = TRUE)
 
 
 # Main map: richness raster + coastline + dataset points + tropic lines.
-coast_df <- rnaturalearth::ne_coastline(scale = "small", returnclass = "sf") %>%
+coast_df <- ne_coastline(scale = "small", returnclass = "sf") %>%
   st_coordinates() %>%
   as.data.frame()
 
@@ -122,11 +119,12 @@ dens_plot <- ggplot(dens_df, aes(y = lat, weight = w,
 
 combined <- map_plot + dens_plot + plot_layout(widths = c(3, 1))
 
+# Save prepared data & clean up.
 ggsave(paste0(outDir, "global_distribution_map.png"),
        combined, width = 12, height = 5, dpi = 300, bg = "white")
 
-
 t.end <- Sys.time()
+
 print(round(t.end - t.start, 0))
 
 sink()
