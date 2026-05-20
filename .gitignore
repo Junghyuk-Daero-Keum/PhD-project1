@@ -5,12 +5,14 @@
 .Ruserdata
 *.rds
 
-# Data 
+# Data
 *.docx
 ~$*
 *.tmp
 *.csv
 *.xlsx
+*.tif
+*.tiff
 
 # Folders (including script results)
 */
