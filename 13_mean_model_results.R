@@ -38,18 +38,16 @@ fitA_tropic_N <- read_rds(paste0(inDir, "fitA_tropic_N.rds"))
 
 # Forest plot.
 # ΔAmean is the only fixed effect, so all 6 models go into a single panel.
-pct <- function(l) (10^l - 1) * 100
-
 extract_fx_mean <- function(fit, label) {
   fx <- fixef(fit, probs = c(0.025, 0.165, 0.835, 0.975))
   fx <- fx[rownames(fx) == "ΔAmean", , drop = FALSE]
   tibble(
     model = label,
-    est   = pct(fx[, "Estimate"]),
-    lo95  = pct(fx[, "Q2.5"]),
-    lo67  = pct(fx[, "Q16.5"]),
-    hi67  = pct(fx[, "Q83.5"]),
-    hi95  = pct(fx[, "Q97.5"])
+    est   = fx[, "Estimate"],
+    lo95  = fx[, "Q2.5"],
+    lo67  = fx[, "Q16.5"],
+    hi67  = fx[, "Q83.5"],
+    hi95  = fx[, "Q97.5"]
   )
 }
 
@@ -70,7 +68,7 @@ forest_plot <- ggplot(forest_tbl, aes(x = est, y = model)) +
   geom_linerange(aes(xmin = lo67, xmax = hi67),
                  color = "firebrick", linewidth = 1.4) +
   geom_point(color = "firebrick", size = 2) +
-  labs(x = "Posterior coefficient of ΔAmean (%)", y = NULL) +
+  labs(x = "Posterior coefficient of ΔAmean (λ)", y = NULL) +
   theme_classic() +
   theme(axis.title.x = element_text(face = "bold", size = 12, margin = margin(t = 8)),
         axis.text.y  = element_text(size = 11, face = "bold"))

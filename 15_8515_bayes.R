@@ -107,8 +107,6 @@ saveRDS(fit_tropic_N, file = paste0(outDir, "fit_tropic_N.rds"))
 
 
 # Forest plot.
-pct <- function(l) (10^l - 1) * 100
-
 var_order <- c("ΔAmax", "ΔAmin",
                "SDHW", "SDCS", "WDHW", "WDCS",
                "SNHW", "SNCS", "WNHW", "WNCS",
@@ -122,11 +120,11 @@ extract_fx <- function(fit, label) {
   tibble(
     model = label,
     var   = nm,
-    est   = pct(fx[, "Estimate"]),
-    lo95  = pct(fx[, "Q2.5"]),
-    lo67  = pct(fx[, "Q16.5"]),
-    hi67  = pct(fx[, "Q83.5"]),
-    hi95  = pct(fx[, "Q97.5"])
+    est   = fx[, "Estimate"],
+    lo95  = fx[, "Q2.5"],
+    lo67  = fx[, "Q16.5"],
+    hi67  = fx[, "Q83.5"],
+    hi95  = fx[, "Q97.5"]
   )
 }
 
@@ -160,7 +158,7 @@ plot_forest <- function(df) {
       b <- scales::extended_breaks()(lim)
       if (length(b) > 2) b[-c(1, length(b))] else b
     }) +
-    labs(x = "Posterior coefficient (%)", y = NULL) +
+    labs(x = "Posterior coefficient (λ)", y = NULL) +
     theme_classic() +
     theme(strip.text       = element_text(face = "bold", size = 11),
           strip.background = element_blank(),
