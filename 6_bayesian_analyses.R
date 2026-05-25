@@ -92,6 +92,7 @@ lme_tropic_N <- lme(fixed_tropic, random = rand, data = LPD_biotime_tropic_N)
 # Print lme summaries and VIFs.
 print_lme <- function(label, m) {
   print(summary(m))
+  cat("VIF:\n"); print(vif(m))
   }
 print_lme("non-tropic (all)",       lme_non)
 print_lme("non-tropic (Diurnal)",   lme_non_D)

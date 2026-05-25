@@ -6,7 +6,7 @@
 
 # This script projects population trajectories from 2030 to 2050 under four
 # SSP scenarios and one current trajectory from 2006 to 2025 (CPC).
-# Using nocturnal-species Bayesian fits (fit_non_D, fit_tropic_D).
+# Using nocturnal-species Bayesian fits (fit_non_N, fit_tropic_N).
 
 # Directories.
 dataDir   <- "0_data/"
