@@ -81,7 +81,7 @@ LPD <- LPD %>% filter(System == 'Terrestrial'|System == 'Freshwater')
 
 # Remove unnecessary column & change binomial format.
 LPD <- LPD %>%
-  select(Binomial, Citation:Location, Latitude, Longitude, `1950`:`2020`)
+  select(Binomial, Citation, Class, Order, Family, Genus, Species, Subspecies, Common_name, Location, Latitude, Longitude, `1950`:`2020`)
 LPD <- LPD %>%
   mutate(Binomial = str_replace_all(Binomial, "_", " "))
 
@@ -141,12 +141,6 @@ LPD_biotime <- LPD_biotime %>%
 
 # Some records in the dataframe share the same year, coordinate, species (i.e., multiple records for same population in same year). 
 # Average them so each population has one population size value per year.
-LPD_biotime %>%
-       filter(!is.na(Abundance)) %>%
-       group_by(across(-Abundance)) %>%
-       filter(n() > 1) %>%
-       n_groups()
-
 LPD_biotime <- LPD_biotime %>%
   group_by(Dataset, Citation, Latitude, Longitude, Location, Year, 
            Class, Order, Family, Genus, Species, Subspecies, 
@@ -193,9 +187,9 @@ LPD_biotime <- LPD_biotime %>%
 LPD_biotime <- LPD_biotime %>%
   filter(!str_detect(Binomial, "\\s+spp?\\.?$"))
 LPD_biotime <- LPD_biotime %>%
-  filter(Binomial != "Phalcoboenus chimango")
+  filter(Binomial != "Phalcoboenus chimango") # Bird species. Probably a miss input. 
 
-LPD_biotime <- LPD_biotime %>%
+LPD_biotime <- LPD_biotime %>% # Nomenclature changed into precise, up-to-date version
   mutate(rdb_binomial = case_when(
     Binomial == "Chrysemys picta-marginata"   ~ "Chrysemys picta",
     Binomial == "Emys blandingii"              ~ "Emydoidea blandingii",
@@ -223,6 +217,7 @@ LPD_biotime <- LPD_biotime %>%
     TRUE ~ rdb_binomial   
   ))
 
+# Now add species id from Reptile database
 LPD_biotime <- LPD_biotime %>%
   left_join(rdb, 
             by = c("rdb_binomial" = "Species")) %>%
@@ -237,7 +232,7 @@ merge_candidates <- LPD_biotime %>%
   group_by(Dataset, Citation, Latitude, Longitude, Location, 
            Subspecies, Year, rdb_binomial) %>%
   filter(n_distinct(Binomial) > 1) %>%
-  ungroup()
+  ungroup() # 0 found
 
 nrow(merge_candidates)
 
