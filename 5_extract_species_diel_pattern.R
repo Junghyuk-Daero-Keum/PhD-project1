@@ -1,16 +1,16 @@
 ##%######################################################%##
 #                                                          #
-####           Extract species diel pattern             ####
+####     Extract species diel pattern (monthly-SD var)  ####
 #                                                          #
 ##%######################################################%##
 
-# This script extracts diel pattern for each species.
+# Variant of script 5. Reads the monthly-SD variants of script 3/4 outputs.
 
 # Directories.
-dataDir <- "0_data/"
-inDir_non  <- "3_calculate_extreme_climate_event_non-tropic/"
-inDir_tropic <- "4_calculate_extreme_climate_event_tropic/"
-outDir  <- "5_extract_species_diel_pattern/"
+dataDir       <- "0_data/"
+inDir_non     <- "3_calculate_extreme_climate_event_non-tropic/"
+inDir_tropic  <- "4_calculate_extreme_climate_event_tropic/"
+outDir        <- "5_extract_species_diel_pattern/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
 
@@ -30,7 +30,6 @@ LPD_biotime_non    <- read_rds(paste0(inDir_non,    "LPD_biotime_non.rds"))
 LPD_biotime_tropic <- read_rds(paste0(inDir_tropic, "LPD_biotime_tropic.rds"))
 
 squambase <- read.csv(paste0(dataDir, "Supplementary_Table_S1_-_squamBase1.csv"))
-# ReptTraits header contains non-ASCII (e.g., "degrees C"), so use latin1.
 repttrait <- read.csv(paste0(dataDir, "ReptTraits dataset v1-2.csv"),
                       fileEncoding = "latin1")
 
@@ -52,12 +51,10 @@ diel_lookup <- full_join(sb, rt, by = "Binomial",
   select(Binomial, Activity_time)
 
 
-# Attach diel pattern to each LPD_biotime subset.
 LPD_biotime_non    <- LPD_biotime_non    %>% left_join(diel_lookup, by = "Binomial")
 LPD_biotime_tropic <- LPD_biotime_tropic %>% left_join(diel_lookup, by = "Binomial")
 
 
-# Report diel-pattern coverage.
 cat("\nNon-tropical Activity_time:\n")
 print(table(LPD_biotime_non$Activity_time, useNA = "ifany"))
 
@@ -65,7 +62,6 @@ cat("\nTropical Activity_time:\n")
 print(table(LPD_biotime_tropic$Activity_time, useNA = "ifany"))
 
 
-# Check coverage summary across both subsets.
 summary_tbl <- bind_rows(
   "Non-tropical" = LPD_biotime_non    %>% count(Activity_time),
   "Tropical"     = LPD_biotime_tropic %>% count(Activity_time),
@@ -81,7 +77,6 @@ summary_tbl <- bind_rows(
 cat("\nDiel-pattern coverage summary:\n")
 print(summary_tbl)
 
-# Event Y/N frequency table by region and diel subset.
 non_vars    <- c("SDHW", "SDCS", "WDHW", "WDCS", "SNHW", "SNCS", "WNHW", "WNCS")
 tropic_vars <- c("DHW", "DCS", "NHW", "NCS")
 
@@ -111,16 +106,13 @@ cat("\nEvent Y/N frequency by region and diel subset:\n")
 print(event_freq_tbl, n = Inf)
 
 
-# Save current LPD_biotime datasets for supplementary analyses.
-# Then remove lambda = 0 rows.
 saveRDS(LPD_biotime_non,    file = paste0(outDir, "LPD_biotime_non_0.rds"))
 saveRDS(LPD_biotime_tropic, file = paste0(outDir, "LPD_biotime_tropic_0.rds"))
 
-LPD_biotime_non <- LPD_biotime_non %>% filter(Lambda != 0)
+LPD_biotime_non    <- LPD_biotime_non    %>% filter(Lambda != 0)
 LPD_biotime_tropic <- LPD_biotime_tropic %>% filter(Lambda != 0)
 
 
-# Save prepared data & clean up.
 saveRDS(LPD_biotime_non,    file = paste0(outDir, "LPD_biotime_non.rds"))
 saveRDS(LPD_biotime_tropic, file = paste0(outDir, "LPD_biotime_tropic.rds"))
 

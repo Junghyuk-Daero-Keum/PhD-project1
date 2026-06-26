@@ -1,14 +1,15 @@
 ##%######################################################%##
 #                                                          #
-####                 Bayesian analyses                  ####
+####         Bayesian analyses (monthly-SD variant)     ####
 #                                                          #
 ##%######################################################%##
 
-# This script runs main bayesian analyses.
+# Variant of script 6. Reads the monthly-SD pipeline outputs and writes fits
+# to a separate folder so the original results are preserved.
 
 # Directories.
 dataDir <- "0_data/"
-inDir  <- "5_extract_species_diel_pattern/"
+inDir   <- "5_extract_species_diel_pattern/"
 outDir  <- "6_bayesian_analyses/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
@@ -50,7 +51,6 @@ formula_tropic <- Lambda ~ `ΔAmax` + `ΔAmin` +
 
 
 # Fit Bayesian hierarchical models.
-# brms defaults: 4 chains, 2000 iterations (1000 warmup + 1000 sampling).
 n_cores <- parallel::detectCores()
 
 fit_non      <- brm(formula_non,    data = LPD_biotime_non,      cores = n_cores)
@@ -72,7 +72,6 @@ cat("\n=== brms: tropic     (Nocturnal) ===\n"); print(summary(fit_tropic_N))
 
 
 # VIF check via frequentist lme counterparts.
-# Same fixed-effect structure as the brms models; vif() flags collinear predictors.
 fixed_non <- Lambda ~ `ΔAmax` + `ΔAmin` +
   SDHW + SDCS + WDHW + WDCS + SNHW + SNCS + WNHW + WNCS
 
@@ -89,8 +88,8 @@ lme_tropic_D <- lme(fixed_tropic, random = rand, data = LPD_biotime_tropic_D)
 lme_tropic_N <- lme(fixed_tropic, random = rand, data = LPD_biotime_tropic_N)
 
 
-# Print lme summaries and VIFs.
 print_lme <- function(label, m) {
+  cat(sprintf("\n=== lme: %s ===\n", label))
   print(summary(m))
   cat("VIF:\n"); print(vif(m))
   }
@@ -102,7 +101,7 @@ print_lme("tropic     (Diurnal)",   lme_tropic_D)
 print_lme("tropic     (Nocturnal)", lme_tropic_N)
 
 
-# Save prepared data & clean up.
+# Save fits.
 saveRDS(fit_non,      file = paste0(outDir, "fit_non.rds"))
 saveRDS(fit_non_D,    file = paste0(outDir, "fit_non_D.rds"))
 saveRDS(fit_non_N,    file = paste0(outDir, "fit_non_N.rds"))

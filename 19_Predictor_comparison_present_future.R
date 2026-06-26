@@ -1,18 +1,19 @@
 ##%######################################################%##
 #                                                          #
-####     Predictor comparison: present vs future        ####
+####  Predictor comparison present/future (monthly-SD)  ####
 #                                                          #
 ##%######################################################%##
 
-# This script compute and compare present-day and future predictor values (extreme event rates, ΔAmax, ΔAmin)
-# to identify mechanisms driving projected future population change.
+# Variant of script 18. baseline SD is computed over 252 monthly means
+# instead of 21 annual means. NEX-GDDP caches reused from original
+# script 10 output folder.
 
 # Directories.
 dataDir      <- "0_data/"
 inDir_loc    <- "5_extract_species_diel_pattern/"
 inDir_cpc    <- "2_calculate_amax_amin/"
 inDir_future <- "10_future_map/"
-outDir       <- "18_Predictor_comparison_present_future/"
+outDir       <- "19_Predictor_comparison_present_future/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
 
@@ -21,7 +22,6 @@ sink(paste0(outDir, "log.txt"))
 t.start <- Sys.time()
 print(t.start)
 
-# Load required libraries.
 library(tidyverse)
 library(ncdf4)
 library(lubridate)
@@ -29,7 +29,6 @@ library(lubridate)
 sessionInfo()
 
 
-# Read required data.
 LPD_non    <- read_rds(paste0(inDir_loc, "LPD_biotime_non.rds"))
 LPD_tropic <- read_rds(paste0(inDir_loc, "LPD_biotime_tropic.rds"))
 coords     <- read_rds(paste0(inDir_cpc, "coords.rds"))
@@ -72,7 +71,6 @@ cpc_data <- cpc_data %>%
   arrange(lat_idx, lon_idx, date)
 
 
-# Thresholds & baseline SD 
 md_seq <- as.integer(format(seq(as.Date("1994-01-01"), as.Date("1994-12-31"), by = "day"), "%m%d"))
 n_md   <- length(md_seq)
 md_win <- lapply(seq_len(n_md), function(i) md_seq[((i - 1 + (-7:7)) %% n_md) + 1L])
@@ -94,16 +92,23 @@ thresholds <- cpc_data %>%
            thr_tmin_hw = hw_tn, thr_tmin_cs = cs_tn)
   }) %>% ungroup()
 
+# Monthly-SD baseline (KEY CHANGE).
 baseline_sd <- cpc_data %>%
   filter(year(date) %in% 1980:2000) %>%
-  mutate(yr = year(date)) %>%
-  group_by(lat_idx, lon_idx, yr) %>%
+  mutate(yr = year(date), mo = month(date)) %>%
+  group_by(lat_idx, lon_idx, yr, mo) %>%
   summarise(mx = mean(tmax), mn = mean(tmin), .groups = "drop") %>%
   group_by(lat_idx, lon_idx) %>%
-  summarise(sd_tmax = sd(mx), sd_tmin = sd(mn), .groups = "drop")
+  summarise(sd_tmax  = sd(mx),
+            sd_tmin  = sd(mn),
+            n_months = n(),
+            .groups = "drop")
+
+cat(sprintf("\nMonthly-SD baseline: %d cells, n_months range [%d, %d] (expected 252)\n",
+            nrow(baseline_sd),
+            min(baseline_sd$n_months), max(baseline_sd$n_months)))
 
 
-# Add NEX grid indices.
 nex_lat <- seq(-59.875, 89.875, by = .25)
 nex_lon <- seq(.125, 359.875, by = .25)
 
@@ -118,13 +123,11 @@ locs_non    <- add_nex_idx(locs_non)
 locs_tropic <- add_nex_idx(locs_tropic)
 
 
-# Create event rate functions
 flag3 <- function(x) {
   x <- ifelse(is.na(x), FALSE, x)
   r <- rle(x); r$values <- r$values & (r$lengths >= 3); inverse.rle(r)
 }
 
-# Non-tropic: 8 seasonal event + ΔAmax, ΔAmin
 ev_rates_non <- function(daily_thr, glat, yrs, sd_tmax, sd_tmin) {
   ev <- daily_thr %>%
     mutate(hw_tx = flag3(tmax >= thr_tmax_hw), cs_tx = flag3(tmax <= thr_tmax_cs),
@@ -160,7 +163,6 @@ ev_rates_non <- function(daily_thr, glat, yrs, sd_tmax, sd_tmin) {
     Amin = mean(ann$Amin[ann$yr %in% yrs], na.rm = TRUE))
 }
 
-# Tropic: 4 annual event + ΔAmax, ΔAmin
 ev_rates_tropic <- function(daily_thr, yrs, sd_tmax, sd_tmin) {
   ev <- daily_thr %>%
     mutate(hw_tx = flag3(tmax >= thr_tmax_hw), cs_tx = flag3(tmax <= thr_tmax_cs),
@@ -187,7 +189,6 @@ ev_rates_tropic <- function(daily_thr, yrs, sd_tmax, sd_tmin) {
 }
 
 
-# Compute present and future predictors 
 gcms      <- c("GFDL-ESM4", "MRI-ESM2-0", "UKESM1-0-LL")
 scenarios <- c("ssp126", "ssp245", "ssp370", "ssp585")
 ev_cols_non    <- c("SDHW", "SDCS", "WDHW", "WDCS", "SNHW", "SNCS", "WNHW", "WNCS", "Amax", "Amin")
@@ -209,7 +210,6 @@ for (sc in c("current", scenarios)) {
   lat_col <- if (sc == "current") "lat_idx"     else "nex_lat_idx"
   lon_col <- if (sc == "current") "lon_idx"     else "nex_lon_idx"
 
-  # Non-tropic: compute event rates per GCM then average
   gcm_mats_non <- lapply(gcm_list, function(gcm_data) {
     mat <- matrix(NA, nrow = nrow(locs_non), ncol = length(ev_cols_non),
                   dimnames = list(NULL, ev_cols_non))
@@ -232,7 +232,6 @@ for (sc in c("current", scenarios)) {
   })
   all_res_non[[sc]] <- Reduce("+", gcm_mats_non) / length(gcm_mats_non)
 
-  # Tropic: compute event rates per GCM then average
   gcm_mats_tropic <- lapply(gcm_list, function(gcm_data) {
     mat <- matrix(NA, nrow = nrow(locs_tropic), ncol = length(ev_cols_tropic),
                   dimnames = list(NULL, ev_cols_tropic))
@@ -257,7 +256,6 @@ for (sc in c("current", scenarios)) {
 }
 
 
-# Summarise, print and save results
 summarise_res <- function(all_res, ev_cols, scenarios) {
   bind_rows(
     lapply(names(all_res), function(sc)
@@ -296,7 +294,6 @@ result_tropic %>%
   print(n = Inf)
 
 
-# Save prepared data & clean up.
 write_csv(result_non,    paste0(outDir, "predictor_comparison_non.csv"))
 write_csv(result_tropic, paste0(outDir, "predictor_comparison_tropic.csv"))
 

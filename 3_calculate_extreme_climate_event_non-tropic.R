@@ -1,12 +1,11 @@
 ##%######################################################%##
 #                                                          #
-####     Calcutate extreme climate event non-tropic     ####
+####  Extreme climate event non-tropic (monthly-SD var) ####
 #                                                          #
 ##%######################################################%##
 
-# This script extracts locations from non-tropical area in the dataset,
-# and calculates extreme climate variables.
-# For tropical area, see next script.
+# Variant of script 3. Identical logic but reads all upstream data
+# (LPD_biotime, coords, cpc_data) from the monthly-SD pipeline output.
 
 # Directories.
 dataDir <- "0_data/"
@@ -46,21 +45,15 @@ cpc_data_non <- cpc_data %>%
 
 
 # Get reference calendar.
-# Transform date into MMDD code based on 365 day calendar (29 Feb data has been removed already).
-# Use any non-leap year for backbone.
-# 1994 is my birth year.
 md_seq <- as.integer(format(seq(as.Date("1994-01-01"),
                                 as.Date("1994-12-31"), by = "day"),
                             "%m%d"))
-n_md <- length(md_seq)  
+n_md <- length(md_seq)
 
-# For each calendar day (index 1..365), create function to pre-compute the 15 md codes inside
-# its centred 15-day window.
 md_window <- lapply(seq_len(n_md), function(i) {
   md_seq[((i - 1 + (-7:7)) %% n_md) + 1L]
 })
 
-# Create function to retain only runs of >= 3 consecutive days of extreme event.
 consec3 <- function(x) {
   x <- ifelse(is.na(x), FALSE, x)
   r <- rle(x)
@@ -68,7 +61,6 @@ consec3 <- function(x) {
   inverse.rle(r)
 }
 
-# Create function identifying extreme events.
 compute_cell_events <- function(cell_df) {
   cell_df <- cell_df %>% mutate(md = month(date) * 100L + day(date))
   b <- cell_df %>% filter(year(date) >= 1980, year(date) <= 2000)
@@ -106,7 +98,6 @@ cpc_events <- cpc_data_non %>%
   ungroup()
 
 
-# Attach hemisphere (grid_lat) and assign season.
 cpc_events <- cpc_events %>%
   left_join(coords_non %>% distinct(lat_idx, lon_idx, grid_lat),
             by = c("lat_idx", "lon_idx")) %>%
@@ -124,7 +115,6 @@ cpc_events <- cpc_events %>%
   filter(!is.na(season))
 
 
-# One event day => event occurred that season.
 event_wide <- cpc_events %>%
   group_by(lat_idx, lon_idx, yr, season) %>%
   summarise(
@@ -141,7 +131,6 @@ event_wide <- cpc_events %>%
   )
 
 
-# Attach to LPD_biotime_non and create the eight extreme climate variables.
 to_yn <- function(x) if_else(x, "Y", "N")
 
 LPD_biotime_non <- LPD_biotime_non %>%

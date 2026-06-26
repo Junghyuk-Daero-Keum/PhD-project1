@@ -1,16 +1,16 @@
 ##%######################################################%##
 #                                                          #
-####                    9505 results                    ####
+####          9505 results (monthly-SD variant)         ####
 #                                                          #
 ##%######################################################%##
 
-# This script calculates extreme climate events using 95th/5th percentile
-# thresholds and prepares data for Bayesian analyses.
+# Variant of script 16. Uses monthly-SD ΔAmax/ΔAmin (LPD_biotime from
+# 2_*) and 95/5 percentile extreme-event thresholds.
 
 # Directories.
 dataDir <- "0_data/"
 inDir   <- "2_calculate_amax_amin/"
-outDir  <- "16_9505_results/"
+outDir  <- "17_9505_results/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
 
@@ -19,20 +19,17 @@ sink(paste0(outDir, "log.txt"))
 t.start <- Sys.time()
 print(t.start)
 
-# Load required libraries.
 library(tidyverse)
 library(lubridate)
 
 sessionInfo()
 
 
-# Read required data.
 LPD_biotime <- read_rds(paste0(inDir, "LPD_biotime.rds"))
 coords      <- read_rds(paste0(inDir, "coords.rds"))
 cpc_data    <- read_rds(paste0(inDir, "cpc_data.rds"))
 
 
-# Reference calendar.
 md_seq    <- as.integer(format(seq(as.Date("1994-01-01"), as.Date("1994-12-31"), by = "day"), "%m%d"))
 n_md      <- length(md_seq)
 md_window <- lapply(seq_len(n_md), function(i) {
@@ -44,7 +41,6 @@ consec3 <- function(x) {
   r <- rle(x); r$values <- r$values & (r$lengths >= 3); inverse.rle(r)
 }
 
-# Compute events with 95th/5th percentile threshold.
 compute_cell_events <- function(cell_df) {
   cell_df <- cell_df %>% mutate(md = month(date) * 100L + day(date))
   b <- cell_df %>% filter(year(date) >= 1980, year(date) <= 2000)
@@ -84,7 +80,6 @@ cpc_events <- cpc_data %>%
   ungroup()
 
 
-# Non-tropic: seasonal event attachment.
 to_yn <- function(x) if_else(x, "Y", "N")
 
 LPD_biotime_non <- LPD_biotime %>% filter(Latitude >= 23.5 | Latitude <= -23.5)
@@ -124,7 +119,6 @@ LPD_biotime_non <- LPD_biotime_non %>%
 stopifnot(!anyNA(LPD_biotime_non[c("SDHW","SDCS","SNHW","SNCS","WDHW","WDCS","WNHW","WNCS")]))
 
 
-# Tropic: annual event attachment.
 LPD_biotime_tropic <- LPD_biotime %>% filter(Latitude < 23.5 & Latitude > -23.5)
 coords_tropic      <- coords %>% filter(Coordinate %in% LPD_biotime_tropic$Coordinate)
 
@@ -146,7 +140,6 @@ LPD_biotime_tropic <- LPD_biotime_tropic %>%
 stopifnot(!anyNA(LPD_biotime_tropic[c("DHW","DCS","NHW","NCS")]))
 
 
-# Diel pattern.
 squambase <- read.csv(paste0(dataDir, "Supplementary_Table_S1_-_squamBase1.csv"))
 repttrait <- read.csv(paste0(dataDir, "ReptTraits dataset v1-2.csv"), fileEncoding = "latin1")
 
@@ -171,9 +164,8 @@ LPD_biotime_non    <- LPD_biotime_non    %>% filter(Lambda != 0)
 LPD_biotime_tropic <- LPD_biotime_tropic %>% filter(Lambda != 0)
 
 
-# Save prepared data & clean up.
-saveRDS(LPD_biotime_non,    file = paste0(outDir, "LPD_biotime_non_9505.rds"))
-saveRDS(LPD_biotime_tropic, file = paste0(outDir, "LPD_biotime_tropic_9505.rds"))
+saveRDS(object = LPD_biotime_non,    file = paste0(outDir, "LPD_biotime_non_9505.rds"))
+saveRDS(object = LPD_biotime_tropic, file = paste0(outDir, "LPD_biotime_tropic_9505.rds"))
 
 t.end <- Sys.time()
 

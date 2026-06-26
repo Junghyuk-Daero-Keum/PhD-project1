@@ -1,15 +1,14 @@
 ##%######################################################%##
 #                                                          #
-####               Bayesian analyses with 0             ####
+####   Bayesian analyses with 0 (monthly-SD variant)    ####
 #                                                          #
 ##%######################################################%##
 
-# This script produces the forest plot, PPC figure, and MCMC diagnostics table
-# for the bayesian analyses with the dataset containing data with lambda = 0.
+# Variant of script 12. Reads monthly-SD location data (lambda = 0 retained).
 
 # Directories.
 dataDir <- "0_data/"
-inDir  <- "5_extract_species_diel_pattern/"
+inDir   <- "5_extract_species_diel_pattern/"
 outDir  <- "12_bayesian_analyses_0/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
@@ -19,7 +18,6 @@ sink(paste0(outDir, "log.txt"))
 t.start <- Sys.time()
 print(t.start)
 
-# Load required libraries.
 library(tidyverse)
 library(brms)
 library(patchwork)
@@ -27,19 +25,16 @@ library(patchwork)
 sessionInfo()
 
 
-# Read required data (Lambda = 0 rows retained).
 LPD_biotime_non    <- read_rds(paste0(inDir, "LPD_biotime_non_0.rds"))
 LPD_biotime_tropic <- read_rds(paste0(inDir, "LPD_biotime_tropic_0.rds"))
 
 
-# Subset by diel pattern.
 LPD_biotime_non_D    <- LPD_biotime_non    %>% filter(Activity_time == "Diurnal")
 LPD_biotime_non_N    <- LPD_biotime_non    %>% filter(Activity_time == "Nocturnal")
 LPD_biotime_tropic_D <- LPD_biotime_tropic %>% filter(Activity_time == "Diurnal")
 LPD_biotime_tropic_N <- LPD_biotime_tropic %>% filter(Activity_time == "Nocturnal")
 
 
-# Model formulas (identical to script 6).
 formula_non <- Lambda ~ `ΔAmax` + `ΔAmin` +
   SDHW + SDCS + WDHW + WDCS + SNHW + SNCS + WNHW + WNCS +
   (1 | Binomial) + (1 | Coordinate) + (1 | Time_series_id)
@@ -49,7 +44,6 @@ formula_tropic <- Lambda ~ `ΔAmax` + `ΔAmin` +
   (1 | Binomial) + (1 | Coordinate) + (1 | Time_series_id)
 
 
-# Fit Bayesian hierarchical models.
 n_cores <- parallel::detectCores()
 
 fit_non      <- brm(formula_non,    data = LPD_biotime_non,      cores = n_cores)
@@ -61,7 +55,6 @@ fit_tropic_D <- brm(formula_tropic, data = LPD_biotime_tropic_D, cores = n_cores
 fit_tropic_N <- brm(formula_tropic, data = LPD_biotime_tropic_N, cores = n_cores)
 
 
-# Print brms summaries.
 cat("\n=== brms: non-tropic (all)       ===\n"); print(summary(fit_non))
 cat("\n=== brms: non-tropic (Diurnal)   ===\n"); print(summary(fit_non_D))
 cat("\n=== brms: non-tropic (Nocturnal) ===\n"); print(summary(fit_non_N))
@@ -70,7 +63,6 @@ cat("\n=== brms: tropic     (Diurnal)   ===\n"); print(summary(fit_tropic_D))
 cat("\n=== brms: tropic     (Nocturnal) ===\n"); print(summary(fit_tropic_N))
 
 
-# VIF check via frequentist lme counterparts.
 library(nlme)
 library(car)
 
@@ -99,7 +91,6 @@ print_lme("tropic     (Diurnal)",   lme_tropic_D)
 print_lme("tropic     (Nocturnal)", lme_tropic_N)
 
 
-# Save fits.
 saveRDS(fit_non,      file = paste0(outDir, "fit_non.rds"))
 saveRDS(fit_non_D,    file = paste0(outDir, "fit_non_D.rds"))
 saveRDS(fit_non_N,    file = paste0(outDir, "fit_non_N.rds"))
@@ -108,7 +99,6 @@ saveRDS(fit_tropic_D, file = paste0(outDir, "fit_tropic_D.rds"))
 saveRDS(fit_tropic_N, file = paste0(outDir, "fit_tropic_N.rds"))
 
 
-# Forest plot.
 var_order <- c("ΔAmax", "ΔAmin",
                "SDHW", "SDCS", "WDHW", "WDCS",
                "SNHW", "SNCS", "WNHW", "WNCS",
@@ -142,13 +132,22 @@ forest_tropic <- bind_rows(
   extract_fx(fit_tropic_N, "Nocturnal")
 )
 
-plot_forest <- function(df) {
-  vars <- intersect(var_order, df$var)
-  df <- df %>% mutate(
+continuous_vars <- c("ΔAmax", "ΔAmin")
+
+plot_forest_sub <- function(df, vars_subset,
+                            x_label = NULL, show_strip = TRUE) {
+  df_sub <- df %>% filter(var %in% vars_subset)
+  vars   <- intersect(var_order, df_sub$var)
+
+  abs_max <- max(abs(c(df_sub$lo95, df_sub$hi95)), na.rm = TRUE)
+  xlim    <- c(-1, 1) * abs_max * 1.05
+
+  df_sub <- df_sub %>% mutate(
     var   = factor(var,   levels = rev(vars)),
     model = factor(model, levels = c("All", "Diurnal", "Nocturnal"))
   )
-  ggplot(df, aes(x = est, y = var)) +
+
+  ggplot(df_sub, aes(x = est, y = var)) +
     geom_vline(xintercept = 0, linetype = "dashed", color = "grey40") +
     geom_linerange(aes(xmin = lo95, xmax = hi95),
                    color = "firebrick", linewidth = 0.4) +
@@ -156,17 +155,32 @@ plot_forest <- function(df) {
                    color = "firebrick", linewidth = 1.4) +
     geom_point(color = "firebrick", size = 2) +
     facet_wrap(~ model, nrow = 1) +
-    scale_x_continuous(breaks = function(lim) {
-      b <- scales::extended_breaks()(lim)
-      if (length(b) > 2) b[-c(1, length(b))] else b
-    }) +
-    labs(x = "Posterior coefficient (λ)", y = NULL) +
+    scale_x_continuous(
+      limits = xlim,
+      breaks = function(lim) {
+        b <- scales::extended_breaks()(lim)
+        if (length(b) > 2) b[-c(1, length(b))] else b
+      }) +
+    labs(x = x_label, y = NULL) +
     theme_classic() +
-    theme(strip.text       = element_text(face = "bold", size = 11),
+    theme(strip.text       = if (show_strip)
+                               element_text(face = "bold", size = 11)
+                             else element_blank(),
           strip.background = element_blank(),
           axis.title.x     = element_text(face = "bold", size = 12,
                                           margin = margin(t = 8)),
           axis.text.y      = element_text(size = 10, face = "bold"))
+}
+
+plot_forest_region <- function(df) {
+  bin_vars <- setdiff(intersect(var_order, unique(df$var)), continuous_vars)
+  p_cont <- plot_forest_sub(df, continuous_vars,
+                            x_label = NULL, show_strip = TRUE)
+  p_bin  <- plot_forest_sub(df, bin_vars,
+                            x_label = "Posterior coefficient (λ)",
+                            show_strip = FALSE)
+  list(cont = p_cont, bin = p_bin,
+       n_cont = length(continuous_vars), n_bin = length(bin_vars))
 }
 
 title_block <- function(label) {
@@ -182,15 +196,22 @@ title_block <- function(label) {
     theme(plot.margin = margin(2, 2, 2, 2))
 }
 
-combined <- title_block("Non-tropic") / plot_forest(forest_non) /
-            title_block("Tropic")     / plot_forest(forest_tropic) +
-  plot_layout(heights = c(0.8, 10, 0.8, 6))
+parts_non    <- plot_forest_region(forest_non)
+parts_tropic <- plot_forest_region(forest_tropic)
+
+combined <- title_block("Non-tropic") /
+              parts_non$cont / parts_non$bin /
+            title_block("Tropic") /
+              parts_tropic$cont / parts_tropic$bin +
+  plot_layout(heights = c(0.8,
+                          parts_non$n_cont   + 0.8, parts_non$n_bin,
+                          0.8,
+                          parts_tropic$n_cont + 0.8, parts_tropic$n_bin))
 
 ggsave(paste0(outDir, "bayesian_forest_0.png"),
-       combined, width = 11, height = 8, dpi = 300, bg = "white")
+       combined, width = 11, height = 10, dpi = 300, bg = "white")
 
 
-# PPC.
 make_ppc <- function(fit, title) {
   pp_check(fit, ndraws = 100) +
     labs(title = title, x = "Lambda", y = "Density") +
@@ -214,7 +235,6 @@ ggsave(paste0(outDir, "ppc_0.png"),
        ppc_combined, width = 12, height = 7, dpi = 300, bg = "white")
 
 
-# MCMC diagnostics table.
 extract_diagnostics <- function(fit, label) {
   fx <- as.data.frame(summary(fit)$fixed) %>%
     rownames_to_column("Parameter") %>%
@@ -258,7 +278,6 @@ cat(sprintf("  Min Bulk_ESS:      %d\n",   min(diag_tbl$Bulk_ESS, na.rm = TRUE))
 cat(sprintf("  Min Tail_ESS:      %d\n",   min(diag_tbl$Tail_ESS, na.rm = TRUE)))
 
 
-# Clean up.
 t.end <- Sys.time()
 
 print(round(t.end - t.start, 0))

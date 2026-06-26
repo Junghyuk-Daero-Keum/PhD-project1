@@ -1,15 +1,14 @@
 ##%######################################################%##
 #                                                          #
-####        Bayesian forest plot, PPC, diagnostics      ####
+####     Bayesian forest plot (monthly-SD variant)      ####
 #                                                          #
 ##%######################################################%##
 
-# This script produces the forest plot, PPC figure, and MCMC diagnostics plot, table
-# for the main bayesian analyses.
+# Variant of script 11. Reads monthly-SD brms fits.
 
 # Directories.
 dataDir <- "0_data/"
-inDir  <- "6_bayesian_analyses/"
+inDir   <- "6_bayesian_analyses/"
 outDir  <- "11_bayesian_forest_plot/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
@@ -19,7 +18,6 @@ sink(paste0(outDir, "log.txt"))
 t.start <- Sys.time()
 print(t.start)
 
-# Load required libraries.
 library(tidyverse)
 library(brms)
 library(patchwork)
@@ -41,8 +39,6 @@ var_order <- c("ΔAmax", "ΔAmin",
                "DHW", "DCS", "NHW", "NCS")
 
 
-# Posterior mean + 67% / 95% CI on the model's native log10(λ) scale.
-# Categorical coefs come back as e.g. SDHWY; strip trailing Y to recover the variable name.
 extract_fx <- function(fit, label) {
   fx <- fixef(fit, probs = c(0.025, 0.165, 0.835, 0.975))
   fx <- fx[rownames(fx) != "Intercept", , drop = FALSE]
@@ -72,15 +68,26 @@ forest_tropic <- bind_rows(
 )
 
 
-# Thick bar = 67% CI (~ ±1 SD of posterior), thin bar = 95% CI (tails).
-plot_forest <- function(df) {
-  vars <- intersect(var_order, df$var)
-  df <- df %>% mutate(
+continuous_vars <- c("ΔAmax", "ΔAmin")
+
+# Build a single forest sub-plot for a chosen subset of variables.
+# Separate cont vs binary plots give each subset its own x scale.
+plot_forest_sub <- function(df, vars_subset,
+                            x_label = NULL, show_strip = TRUE) {
+  df_sub <- df %>% filter(var %in% vars_subset)
+  vars   <- intersect(var_order, df_sub$var)
+
+  # Symmetric xlim around 0 so the dashed zero line sits at panel center,
+  # aligning vertically across continuous and binary sub-plots.
+  abs_max <- max(abs(c(df_sub$lo95, df_sub$hi95)), na.rm = TRUE)
+  xlim    <- c(-1, 1) * abs_max * 1.05
+
+  df_sub <- df_sub %>% mutate(
     var   = factor(var,   levels = rev(vars)),
     model = factor(model, levels = c("All", "Diurnal", "Nocturnal"))
   )
 
-  ggplot(df, aes(x = est, y = var)) +
+  ggplot(df_sub, aes(x = est, y = var)) +
     geom_vline(xintercept = 0, linetype = "dashed", color = "grey40") +
     geom_linerange(aes(xmin = lo95, xmax = hi95),
                    color = "firebrick", linewidth = 0.4) +
@@ -88,20 +95,34 @@ plot_forest <- function(df) {
                    color = "firebrick", linewidth = 1.4) +
     geom_point(color = "firebrick", size = 2) +
     facet_wrap(~ model, nrow = 1) +
-    scale_x_continuous(breaks = function(lim) {
-      b <- scales::extended_breaks()(lim)
-      if (length(b) > 2) b[-c(1, length(b))] else b
-    }) +
-    labs(x = "Posterior coefficient (λ)", y = NULL) +
+    scale_x_continuous(
+      limits = xlim,
+      breaks = function(lim) {
+        b <- scales::extended_breaks()(lim)
+        if (length(b) > 2) b[-c(1, length(b))] else b
+      }) +
+    labs(x = x_label, y = NULL) +
     theme_classic() +
-    theme(strip.text       = element_text(face = "bold", size = 11),
+    theme(strip.text       = if (show_strip)
+                               element_text(face = "bold", size = 11)
+                             else element_blank(),
           strip.background = element_blank(),
           axis.title.x     = element_text(face = "bold", size = 12,
                                           margin = margin(t = 8)),
           axis.text.y      = element_text(size = 10, face = "bold"))
 }
 
-# Tight box around section label, drawn via geom_label.
+plot_forest_region <- function(df) {
+  bin_vars <- setdiff(intersect(var_order, unique(df$var)), continuous_vars)
+  p_cont <- plot_forest_sub(df, continuous_vars,
+                            x_label = NULL, show_strip = TRUE)
+  p_bin  <- plot_forest_sub(df, bin_vars,
+                            x_label = "Posterior coefficient (λ)",
+                            show_strip = FALSE)
+  list(cont = p_cont, bin = p_bin,
+       n_cont = length(continuous_vars), n_bin = length(bin_vars))
+}
+
 title_block <- function(label) {
   ggplot(tibble(x = 0, y = 0.5, label = label),
          aes(x, y, label = label)) +
@@ -115,18 +136,23 @@ title_block <- function(label) {
     theme(plot.margin = margin(2, 2, 2, 2))
 }
 
-p_non    <- plot_forest(forest_non)
-p_tropic <- plot_forest(forest_tropic)
+parts_non    <- plot_forest_region(forest_non)
+parts_tropic <- plot_forest_region(forest_tropic)
 
-combined <- title_block("Non-tropic") / p_non /
-            title_block("Tropic")     / p_tropic +
-  plot_layout(heights = c(0.8, 10, 0.8, 6))
+# Height units: ~1.2 per cont/binary row of vars + ~0.8 per title block.
+combined <- title_block("Non-tropic") /
+              parts_non$cont / parts_non$bin /
+            title_block("Tropic") /
+              parts_tropic$cont / parts_tropic$bin +
+  plot_layout(heights = c(0.8,
+                          parts_non$n_cont   + 0.8, parts_non$n_bin,
+                          0.8,
+                          parts_tropic$n_cont + 0.8, parts_tropic$n_bin))
 
 ggsave(paste0(outDir, "bayesian_forest.png"),
-       combined, width = 11, height = 8, dpi = 300, bg = "white")
+       combined, width = 11, height = 10, dpi = 300, bg = "white")
 
 
-# PPC: 2 rows (Non-tropic / Tropic) x 3 cols (All / Diurnal / Nocturnal).
 make_ppc <- function(fit, title) {
   pp_check(fit, ndraws = 100) +
     labs(title = title, x = "Lambda", y = "Density") +
@@ -150,7 +176,6 @@ ggsave(paste0(outDir, "ppc.png"),
        ppc_combined, width = 12, height = 7, dpi = 300, bg = "white")
 
 
-# Trace plots (hairy caterpillar): fixed-effect parameters.
 make_trace <- function(fit, title) {
   pars <- variables(fit)
   pars <- pars[startsWith(pars, "b_")]
@@ -180,7 +205,6 @@ ggsave(paste0(outDir, "trace_tropic.png"),
        trace_tropic, width = 12, height = 14, dpi = 300, bg = "white")
 
 
-# MCMC diagnostics table: Rhat, Bulk_ESS, Tail_ESS for all parameters.
 extract_diagnostics <- function(fit, label) {
   fx <- as.data.frame(summary(fit)$fixed) %>%
     rownames_to_column("Parameter") %>%
@@ -224,7 +248,6 @@ cat(sprintf("  Min Bulk_ESS:      %d\n",   min(diag_tbl$Bulk_ESS, na.rm = TRUE))
 cat(sprintf("  Min Tail_ESS:      %d\n",   min(diag_tbl$Tail_ESS, na.rm = TRUE)))
 
 
-# Clean up.
 t.end <- Sys.time()
 
 print(round(t.end - t.start, 0))

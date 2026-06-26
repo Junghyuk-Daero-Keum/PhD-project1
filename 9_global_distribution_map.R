@@ -1,14 +1,16 @@
 ##%######################################################%##
 #                                                          #
-####              Global distribution map               ####
+####     Global distribution map (monthly-SD variant)   ####
 #                                                          #
 ##%######################################################%##
 
-# This script projects locations of reptile populations against global species distribution.
+# Variant of script 9. Reads monthly-SD location data.
+# Map content is independent of the SD denominator (depends only on the set
+# of populations), so the output map is expected to match the original.
 
 # Directories.
 dataDir <- "0_data/"
-inDir  <- "5_extract_species_diel_pattern/"
+inDir   <- "5_extract_species_diel_pattern/"
 outDir  <- "9_global_distribution_map/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
@@ -18,7 +20,6 @@ sink(paste0(outDir, "log.txt"))
 t.start <- Sys.time()
 print(t.start)
 
-# Load required libraries.
 library(tidyverse)
 library(sf)
 library(fasterize)
@@ -30,7 +31,6 @@ library(rnaturalearthdata)
 sessionInfo()
 
 
-# Read required data.
 LPD_biotime_non    <- read_rds(paste0(inDir, "LPD_biotime_non.rds"))
 LPD_biotime_tropic <- read_rds(paste0(inDir, "LPD_biotime_tropic.rds"))
 
@@ -38,8 +38,6 @@ locs <- bind_rows(LPD_biotime_non, LPD_biotime_tropic) %>%
   distinct(Coordinate, Latitude, Longitude)
 
 
-# Build species richness raster from GARD range polygons.
-# 1-degree global grid; each cell counts overlapping species ranges.
 cat("Loading GARD polygons...\n")
 gard <- st_read(paste0(dataDir, "Gard_1_7_ranges.shp"), quiet = TRUE)
 gard$one <- 1L
@@ -57,7 +55,6 @@ names(richness) <- "richness"
 rich_df <- as.data.frame(richness, xy = TRUE, na.rm = TRUE)
 
 
-# Main map: richness raster + coastline + dataset points + tropic lines.
 coast_df <- ne_coastline(scale = "small", returnclass = "sf") %>%
   st_coordinates() %>%
   as.data.frame()
@@ -86,7 +83,6 @@ map_plot <- ggplot() +
         plot.margin = margin(r = 15))
 
 
-# Latitude density: dataset points vs richness-weighted cell latitudes.
 dens_df <- bind_rows(
   locs    %>% transmute(lat = Latitude, w = 1,        type = "Population locations"),
   rich_df %>% transmute(lat = y,        w = richness, type = "Species richness")
@@ -119,7 +115,6 @@ dens_plot <- ggplot(dens_df, aes(y = lat, weight = w,
 
 combined <- map_plot + dens_plot + plot_layout(widths = c(3, 1))
 
-# Save prepared data & clean up.
 ggsave(paste0(outDir, "global_distribution_map.png"),
        combined, width = 12, height = 5, dpi = 300, bg = "white")
 

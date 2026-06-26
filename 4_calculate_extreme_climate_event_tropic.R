@@ -1,11 +1,11 @@
 ##%######################################################%##
 #                                                          #
-####     Calcutate extreme climate eventtropic          ####
+####    Extreme climate event tropic (monthly-SD var)   ####
 #                                                          #
 ##%######################################################%##
 
-# This script extracts locations from tropical area in the dataset,
-# and calculates extreme climate variables.
+# Variant of script 4. Identical logic but reads all upstream data
+# (LPD_biotime, coords, cpc_data) from the monthly-SD pipeline output.
 
 # Directories.
 dataDir <- "0_data/"
@@ -44,7 +44,6 @@ cpc_data_tropic <- cpc_data %>%
             by = c("lat_idx", "lon_idx"))
 
 
-# Get reference calendar.
 md_seq <- as.integer(format(seq(as.Date("1994-01-01"),
                                 as.Date("1994-12-31"), by = "day"),
                             "%m%d"))
@@ -98,7 +97,6 @@ cpc_events <- cpc_data_tropic %>%
   ungroup()
 
 
-# One event day => event occurred that year (no season).
 event_yr <- cpc_events %>%
   mutate(yr = year(date)) %>%
   group_by(lat_idx, lon_idx, yr) %>%
@@ -111,7 +109,6 @@ event_yr <- cpc_events %>%
   )
 
 
-# Attach to LPD_biotime_tropic and create the four extreme climate variables.
 to_yn <- function(x) if_else(x, "Y", "N")
 
 LPD_biotime_tropic <- LPD_biotime_tropic %>%

@@ -1,15 +1,14 @@
 ##%######################################################%##
 #                                                          #
-####                 Mean model results                 ####
+####     Mean model results (monthly-SD variant)        ####
 #                                                          #
 ##%######################################################%##
 
-# This script produces the forest plot, PPC figure, and MCMC diagnostics table
-# for the bayesian analyses for the mean model.
+# Variant of script 13. Reads monthly-SD Model A fits.
 
 # Directories.
 dataDir <- "0_data/"
-inDir  <- "8_mean_model_comparison/"
+inDir   <- "8_mean_model_comparison/"
 outDir  <- "13_mean_model_results/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
@@ -19,7 +18,6 @@ sink(paste0(outDir, "log.txt"))
 t.start <- Sys.time()
 print(t.start)
 
-# Load required libraries.
 library(tidyverse)
 library(brms)
 library(patchwork)
@@ -27,7 +25,6 @@ library(patchwork)
 sessionInfo()
 
 
-# Read fitA_* from script 8.
 fitA_non      <- read_rds(paste0(inDir, "fitA_non.rds"))
 fitA_non_D    <- read_rds(paste0(inDir, "fitA_non_D.rds"))
 fitA_non_N    <- read_rds(paste0(inDir, "fitA_non_N.rds"))
@@ -36,8 +33,6 @@ fitA_tropic_D <- read_rds(paste0(inDir, "fitA_tropic_D.rds"))
 fitA_tropic_N <- read_rds(paste0(inDir, "fitA_tropic_N.rds"))
 
 
-# Forest plot.
-# ΔAmean is the only fixed effect, so all 6 models go into a single panel.
 extract_fx_mean <- function(fit, label) {
   fx <- fixef(fit, probs = c(0.025, 0.165, 0.835, 0.975))
   fx <- fx[rownames(fx) == "ΔAmean", , drop = FALSE]
@@ -77,7 +72,6 @@ ggsave(paste0(outDir, "mean_model_forest.png"),
        forest_plot, width = 7, height = 5, dpi = 300, bg = "white")
 
 
-# PPC.
 make_ppc <- function(fit, title) {
   pp_check(fit, ndraws = 100) +
     labs(title = title, x = "Lambda", y = "Density") +
@@ -100,7 +94,6 @@ ggsave(paste0(outDir, "mean_model_ppc.png"),
        ppc_combined, width = 12, height = 7, dpi = 300, bg = "white")
 
 
-# MCMC diagnostics table.
 extract_diagnostics <- function(fit, label) {
   fx <- as.data.frame(summary(fit)$fixed) %>%
     rownames_to_column("Parameter") %>%
@@ -144,7 +137,6 @@ cat(sprintf("  Min Bulk_ESS: %d\n",   min(diag_tbl$Bulk_ESS, na.rm = TRUE)))
 cat(sprintf("  Min Tail_ESS: %d\n",   min(diag_tbl$Tail_ESS, na.rm = TRUE)))
 
 
-# Clean up.
 t.end <- Sys.time()
 
 print(round(t.end - t.start, 0))
