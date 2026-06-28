@@ -1,10 +1,11 @@
 ##%######################################################%##
 #                                                          #
-####     Mean model results (monthly-SD variant)        ####
+####                Mean model results                  ####
 #                                                          #
 ##%######################################################%##
 
-# Variant of script 13. Reads monthly-SD Model A fits.
+# This script produces the forest plot, PPC figure, and MCMC diagnostics table
+# for the bayesian analyses for the mean model.
 
 # Directories.
 dataDir <- "0_data/"
@@ -18,13 +19,14 @@ sink(paste0(outDir, "log.txt"))
 t.start <- Sys.time()
 print(t.start)
 
+# Load required libraries.
 library(tidyverse)
 library(brms)
 library(patchwork)
 
 sessionInfo()
 
-
+# Read fitA models from script 8.
 fitA_non      <- read_rds(paste0(inDir, "fitA_non.rds"))
 fitA_non_D    <- read_rds(paste0(inDir, "fitA_non_D.rds"))
 fitA_non_N    <- read_rds(paste0(inDir, "fitA_non_N.rds"))
@@ -33,16 +35,18 @@ fitA_tropic_D <- read_rds(paste0(inDir, "fitA_tropic_D.rds"))
 fitA_tropic_N <- read_rds(paste0(inDir, "fitA_tropic_N.rds"))
 
 
+# Forest plot.
+# ΔAmean is the only fixed effect, so all 6 models go into a single panel.
 extract_fx_mean <- function(fit, label) {
-  fx <- fixef(fit, probs = c(0.025, 0.165, 0.835, 0.975))
+  fx <- fixef(fit, probs = c(0.025, 1/6, 5/6, 0.975))
   fx <- fx[rownames(fx) == "ΔAmean", , drop = FALSE]
   tibble(
     model = label,
     est   = fx[, "Estimate"],
-    lo95  = fx[, "Q2.5"],
-    lo67  = fx[, "Q16.5"],
-    hi67  = fx[, "Q83.5"],
-    hi95  = fx[, "Q97.5"]
+    lo95  = fx[, 3],
+    lo67  = fx[, 4],
+    hi67  = fx[, 5],
+    hi95  = fx[, 6]
   )
 }
 
@@ -71,7 +75,7 @@ forest_plot <- ggplot(forest_tbl, aes(x = est, y = model)) +
 ggsave(paste0(outDir, "mean_model_forest.png"),
        forest_plot, width = 7, height = 5, dpi = 300, bg = "white")
 
-
+# PPC.
 make_ppc <- function(fit, title) {
   pp_check(fit, ndraws = 100) +
     labs(title = title, x = "Lambda", y = "Density") +
@@ -93,7 +97,7 @@ ppc_combined <-
 ggsave(paste0(outDir, "mean_model_ppc.png"),
        ppc_combined, width = 12, height = 7, dpi = 300, bg = "white")
 
-
+# MCMC diagnostics table.
 extract_diagnostics <- function(fit, label) {
   fx <- as.data.frame(summary(fit)$fixed) %>%
     rownames_to_column("Parameter") %>%
@@ -136,7 +140,7 @@ cat(sprintf("  Max Rhat:     %.3f\n", max(diag_tbl$Rhat,     na.rm = TRUE)))
 cat(sprintf("  Min Bulk_ESS: %d\n",   min(diag_tbl$Bulk_ESS, na.rm = TRUE)))
 cat(sprintf("  Min Tail_ESS: %d\n",   min(diag_tbl$Tail_ESS, na.rm = TRUE)))
 
-
+# Clean up.
 t.end <- Sys.time()
 
 print(round(t.end - t.start, 0))

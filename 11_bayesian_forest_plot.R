@@ -1,10 +1,12 @@
 ##%######################################################%##
 #                                                          #
-####     Bayesian forest plot (monthly-SD variant)      ####
+####       Bayesian forest plot, PPC, diagnostics       ####
 #                                                          #
 ##%######################################################%##
 
-# Variant of script 11. Reads monthly-SD brms fits.
+# This script produces the forest plot, PPC figure, and MCMC diagnostics plot, table
+# for the main bayesian analyses.
+
 
 # Directories.
 dataDir <- "0_data/"
@@ -18,13 +20,14 @@ sink(paste0(outDir, "log.txt"))
 t.start <- Sys.time()
 print(t.start)
 
+# Load required libraries.
 library(tidyverse)
 library(brms)
 library(patchwork)
 
 sessionInfo()
 
-
+# Read required data.
 fit_non      <- read_rds(paste0(inDir, "fit_non.rds"))
 fit_non_D    <- read_rds(paste0(inDir, "fit_non_D.rds"))
 fit_non_N    <- read_rds(paste0(inDir, "fit_non_N.rds"))
@@ -38,9 +41,10 @@ var_order <- c("ΔAmax", "ΔAmin",
                "SNHW", "SNCS", "WNHW", "WNCS",
                "DHW", "DCS", "NHW", "NCS")
 
-
+# Posterior mean + 67% / 95% CI on the model's native log10(λ) scale.
+# Categorical coefs come back as e.g. SDHWY; strip trailing Y to recover the variable name.
 extract_fx <- function(fit, label) {
-  fx <- fixef(fit, probs = c(0.025, 0.165, 0.835, 0.975))
+  fx <- fixef(fit, probs = c(0.025, 1/6, 5/6, 0.975))
   fx <- fx[rownames(fx) != "Intercept", , drop = FALSE]
   nm <- rownames(fx)
   nm <- ifelse(nm %in% c("ΔAmax", "ΔAmin"), nm, sub("Y$", "", nm))
@@ -48,10 +52,10 @@ extract_fx <- function(fit, label) {
     model = label,
     var   = nm,
     est   = fx[, "Estimate"],
-    lo95  = fx[, "Q2.5"],
-    lo67  = fx[, "Q16.5"],
-    hi67  = fx[, "Q83.5"],
-    hi95  = fx[, "Q97.5"]
+    lo95  = fx[, 3],
+    lo67  = fx[, 4],
+    hi67  = fx[, 5],
+    hi95  = fx[, 6]
   )
 }
 
@@ -87,6 +91,7 @@ plot_forest_sub <- function(df, vars_subset,
     model = factor(model, levels = c("All", "Diurnal", "Nocturnal"))
   )
 
+  # Thick bar = 67% CI (~ ±1 SD of posterior), thin bar = 95% CI (tails).
   ggplot(df_sub, aes(x = est, y = var)) +
     geom_vline(xintercept = 0, linetype = "dashed", color = "grey40") +
     geom_linerange(aes(xmin = lo95, xmax = hi95),
@@ -123,6 +128,7 @@ plot_forest_region <- function(df) {
        n_cont = length(continuous_vars), n_bin = length(bin_vars))
 }
 
+# Tight box around section label, drawn via geom_label.
 title_block <- function(label) {
   ggplot(tibble(x = 0, y = 0.5, label = label),
          aes(x, y, label = label)) +
@@ -152,7 +158,7 @@ combined <- title_block("Non-tropic") /
 ggsave(paste0(outDir, "bayesian_forest.png"),
        combined, width = 11, height = 10, dpi = 300, bg = "white")
 
-
+# PPC: 2 rows (Non-tropic / Tropic) x 3 cols (All / Diurnal / Nocturnal).
 make_ppc <- function(fit, title) {
   pp_check(fit, ndraws = 100) +
     labs(title = title, x = "Lambda", y = "Density") +
@@ -175,7 +181,7 @@ ppc_combined <-
 ggsave(paste0(outDir, "ppc.png"),
        ppc_combined, width = 12, height = 7, dpi = 300, bg = "white")
 
-
+# Trace plots (hairy caterpillar): fixed-effect parameters.
 make_trace <- function(fit, title) {
   pars <- variables(fit)
   pars <- pars[startsWith(pars, "b_")]
@@ -204,7 +210,7 @@ trace_tropic <-
 ggsave(paste0(outDir, "trace_tropic.png"),
        trace_tropic, width = 12, height = 14, dpi = 300, bg = "white")
 
-
+# MCMC diagnostics table: Rhat, Bulk_ESS, Tail_ESS for all parameters.
 extract_diagnostics <- function(fit, label) {
   fx <- as.data.frame(summary(fit)$fixed) %>%
     rownames_to_column("Parameter") %>%
@@ -248,6 +254,7 @@ cat(sprintf("  Min Bulk_ESS:      %d\n",   min(diag_tbl$Bulk_ESS, na.rm = TRUE))
 cat(sprintf("  Min Tail_ESS:      %d\n",   min(diag_tbl$Tail_ESS, na.rm = TRUE)))
 
 
+# Clean up.
 t.end <- Sys.time()
 
 print(round(t.end - t.start, 0))

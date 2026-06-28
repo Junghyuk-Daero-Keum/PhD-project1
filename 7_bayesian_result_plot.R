@@ -1,10 +1,11 @@
 ##%######################################################%##
 #                                                          #
-####      Bayesian result plot (monthly-SD variant)     ####
+####                Bayesian result plot                ####
 #                                                          #
 ##%######################################################%##
 
-# Variant of script 7. Reads monthly-SD brms fits.
+# This script produces the result plot for the main bayesian analyses.
+
 
 # Directories.
 dataDir <- "0_data/"
@@ -18,20 +19,23 @@ sink(paste0(outDir, "log.txt"))
 t.start <- Sys.time()
 print(t.start)
 
+# Load required libraries.
 library(tidyverse)
 library(brms)
 library(patchwork)
 
 sessionInfo()
 
+# Load required data
 fit_non      <- read_rds(paste0(inDir, "fit_non.rds"))
 fit_non_D    <- read_rds(paste0(inDir, "fit_non_D.rds"))
 fit_tropic   <- read_rds(paste0(inDir, "fit_tropic.rds"))
 fit_tropic_D <- read_rds(paste0(inDir, "fit_tropic_D.rds"))
 
-
+# Lambda to population change (%).
 pct <- function(l) (10^l - 1) * 100
 
+# Keep only significant fixed effects (i.e., 95% CI does not overlap 0). 
 var_order <- c("ΔAmax", "ΔAmin",
                "SNCS", "WDCS", "SDHW", "SDCS", "WDHW", "SNHW", "WNHW", "WNCS",
                "DHW", "DCS", "NHW", "NCS")
@@ -123,6 +127,8 @@ for (lbl in names(subsets)) {
 
 combined <- wrap_plots(plots, ncol = ncol)
 
+
+# Save prepared data & clean up.
 ggsave(paste0(outDir, "bayesian_results.png"),
        combined,
        width = 9, height = 3 * ceiling(length(plots) / ncol),

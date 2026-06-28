@@ -1,18 +1,10 @@
 ##%######################################################%##
 #                                                          #
-####  Supplementary: Bayesian analyses with annual SD   ####
+####          Bayesian analyses with annual SD         ####
 #                                                          #
 ##%######################################################%##
 
-# Sensitivity analysis: refit the main Bayesian models using the SD of
-# 21 annual means (1980-2000) per grid cell as the denominator for
-# ΔAmax/ΔAmin, instead of the SD of 252 monthly means used in the main
-# (monthly-SD) pipeline. All other model structure, data, random effects,
-# and extreme-event variables are identical.
-#
-# Reads the monthly-SD pipeline outputs, recomputes ΔAmax/ΔAmin with the
-# annual-SD denominator, fits the six Bayesian hierarchical models, and
-# produces a forest plot of fixed effects.
+# This script runs the analyses but uses annual mean temp. values when calculating STA instead of monthly values.
 
 # Directories.
 inDir_loc <- "5_extract_species_diel_pattern/"
@@ -26,6 +18,7 @@ sink(paste0(outDir, "log.txt"))
 t.start <- Sys.time()
 print(t.start)
 
+# Load required libraries.
 library(tidyverse)
 library(brms)
 library(patchwork)
@@ -148,7 +141,7 @@ var_order <- c("ΔAmax", "ΔAmin",
                "DHW", "DCS", "NHW", "NCS")
 
 extract_fx <- function(fit, label) {
-  fx <- fixef(fit, probs = c(0.025, 0.165, 0.835, 0.975))
+  fx <- fixef(fit, probs = c(0.025, 1/6, 5/6, 0.975))
   fx <- fx[rownames(fx) != "Intercept", , drop = FALSE]
   nm <- rownames(fx)
   nm <- ifelse(nm %in% c("ΔAmax", "ΔAmin"), nm, sub("Y$", "", nm))
@@ -156,10 +149,10 @@ extract_fx <- function(fit, label) {
     model = label,
     var   = nm,
     est   = fx[, "Estimate"],
-    lo95  = fx[, "Q2.5"],
-    lo67  = fx[, "Q16.5"],
-    hi67  = fx[, "Q83.5"],
-    hi95  = fx[, "Q97.5"]
+    lo95  = fx[, 3],
+    lo67  = fx[, 4],
+    hi67  = fx[, 5],
+    hi95  = fx[, 6]
   )
 }
 
@@ -251,9 +244,9 @@ combined <- title_block("Non-tropic") /
                           0.8,
                           parts_tropic$n_cont + 0.8, parts_tropic$n_bin))
 
+# Save prepared data & clean up.
 ggsave(paste0(outDir, "bayesian_forest_annual_sta.png"),
        combined, width = 11, height = 10, dpi = 300, bg = "white")
-
 
 t.end <- Sys.time()
 

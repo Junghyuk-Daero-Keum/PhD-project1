@@ -7,6 +7,7 @@
 # This script takes the Living Planet Index (hereafter LPD) and the BioTIME database, selects those entries for
 # reptiles, and organises the data for analyses.
 
+
 # Directories.
 dataDir <- "0_data/"
 outDir <- "1_refine_reptile_population_time_series/"

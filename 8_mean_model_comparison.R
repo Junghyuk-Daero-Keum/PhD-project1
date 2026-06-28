@@ -1,13 +1,11 @@
 ##%######################################################%##
 #                                                          #
-####   Mean model comparison (monthly-SD variant)       ####
+####               Mean model comparison                ####
 #                                                          #
 ##%######################################################%##
 
-# Variant of script 8. Both the full-model fits (Model B) and Model A
-# (ΔAmean only) use the monthly-SD denominator. ΔAmean here is the
-# 4-year change in annual mean temperature divided by the SD of 252
-# monthly means (1980-2000 baseline).
+# This script compares the explanatory power between mean-temp only models and full models.
+
 
 # Directories.
 dataDir          <- "0_data/"
@@ -23,19 +21,21 @@ sink(paste0(outDir, "log.txt"))
 t.start <- Sys.time()
 print(t.start)
 
+# Load required libraries.
 library(tidyverse)
 library(brms)
 
 sessionInfo()
 
-
+# Read required data.
 LPD_biotime_non    <- read_rds(paste0(inDir_LPD_biotime, "LPD_biotime_non.rds"))
 LPD_biotime_tropic <- read_rds(paste0(inDir_LPD_biotime, "LPD_biotime_tropic.rds"))
 
-
+# Calculate ΔAmean (same pipeline as ΔAmax/ΔAmin in script 2 but on daily mean temp.).
 coords   <- read_rds(paste0(inDir_amean, "coords.rds"))
 cpc_data <- read_rds(paste0(inDir_amean, "cpc_data.rds"))
 
+# Mean temp. is calculated as mean of max and min temp.
 cpc_data <- cpc_data %>% mutate(tmean = (tmax + tmin) / 2)
 
 annual_means_tmean <- cpc_data %>%
@@ -59,7 +59,7 @@ cat(sprintf("\nMonthly-SD tmean baseline: %d cells, n_months range [%d, %d] (exp
             nrow(baseline_tmean),
             min(baseline_tmean$n_months), max(baseline_tmean$n_months)))
 
-
+# Function to calculate ΔAmean.
 attach_Amean <- function(df) {
   df %>%
     left_join(coords %>% select(Coordinate, lat_idx, lon_idx), by = "Coordinate") %>%
@@ -83,13 +83,13 @@ stopifnot(!anyNA(LPD_biotime_non$ΔAmean),
 
 rm(cpc_data, annual_means_tmean, baseline_tmean)
 
-
+# Subset by diel pattern.
 LPD_biotime_non_D    <- LPD_biotime_non    %>% filter(Activity_time == "Diurnal")
 LPD_biotime_non_N    <- LPD_biotime_non    %>% filter(Activity_time == "Nocturnal")
 LPD_biotime_tropic_D <- LPD_biotime_tropic %>% filter(Activity_time == "Diurnal")
 LPD_biotime_tropic_N <- LPD_biotime_tropic %>% filter(Activity_time == "Nocturnal")
 
-
+# Fit Model A: Lambda ~ ΔAmean + random effects. Random-effect structure matches Model B.
 formula_mean <- Lambda ~ `ΔAmean` +
   (1 | Binomial) + (1 | Coordinate) + (1 | Time_series_id)
 
@@ -110,7 +110,7 @@ cat("\n=== Model A: tropic     (all)       ===\n"); print(summary(fitA_tropic))
 cat("\n=== Model A: tropic     (Diurnal)   ===\n"); print(summary(fitA_tropic_D))
 cat("\n=== Model A: tropic     (Nocturnal) ===\n"); print(summary(fitA_tropic_N))
 
-
+# Load Model B (original full model) fits from script 6 output.
 fitB_non      <- read_rds(paste0(inDir_bayesian, "fit_non.rds"))
 fitB_non_D    <- read_rds(paste0(inDir_bayesian, "fit_non_D.rds"))
 fitB_non_N    <- read_rds(paste0(inDir_bayesian, "fit_non_N.rds"))
@@ -118,7 +118,7 @@ fitB_tropic   <- read_rds(paste0(inDir_bayesian, "fit_tropic.rds"))
 fitB_tropic_D <- read_rds(paste0(inDir_bayesian, "fit_tropic_D.rds"))
 fitB_tropic_N <- read_rds(paste0(inDir_bayesian, "fit_tropic_N.rds"))
 
-
+# Sanity check: loo_compare requires identical observation sets.
 check_nobs <- function(label, fA, fB) {
   cat(sprintf("  %s: Model A nobs = %d, Model B nobs = %d\n",
               label, nobs(fA), nobs(fB)))
@@ -132,7 +132,9 @@ check_nobs("tropic (all)",           fitA_tropic,   fitB_tropic)
 check_nobs("tropic (Diurnal)",       fitA_tropic_D, fitB_tropic_D)
 check_nobs("tropic (Nocturnal)",     fitA_tropic_N, fitB_tropic_N)
 
-
+# Attach LOO criterion to every fit (enables loo_R2 and loo_compare).
+# reloo = TRUE: if any observation has Pareto k > 0.7, refit leaving that obs out
+# to get an exact LOO contribution. No-op when all k are fine.
 reloo_args <- list(cores = n_cores)
 
 fitA_non      <- add_criterion(fitA_non,      "loo", reloo = TRUE, reloo_args = reloo_args)
@@ -149,7 +151,7 @@ fitB_tropic   <- add_criterion(fitB_tropic,   "loo", reloo = TRUE, reloo_args = 
 fitB_tropic_D <- add_criterion(fitB_tropic_D, "loo", reloo = TRUE, reloo_args = reloo_args)
 fitB_tropic_N <- add_criterion(fitB_tropic_N, "loo", reloo = TRUE, reloo_args = reloo_args)
 
-
+# Pairwise comparison: bayes_R2 (in-sample), loo_R2 (out-of-sample), loo_compare (ΔELPD).
 fmt_r2 <- function(x) sprintf("%.4f [%.4f, %.4f]",
                               x[1, "Estimate"], x[1, "Q2.5"], x[1, "Q97.5"])
 
@@ -195,7 +197,7 @@ summary_tbl <- bind_rows(
 cat("\n\n=== Summary table ===\n")
 print(summary_tbl, width = Inf)
 
-
+# Save Model A fits (with loo attached) and summary table.
 saveRDS(fitA_non,      file = paste0(outDir, "fitA_non.rds"))
 saveRDS(fitA_non_D,    file = paste0(outDir, "fitA_non_D.rds"))
 saveRDS(fitA_non_N,    file = paste0(outDir, "fitA_non_N.rds"))
@@ -206,6 +208,8 @@ saveRDS(fitA_tropic_N, file = paste0(outDir, "fitA_tropic_N.rds"))
 write_csv(summary_tbl, paste0(outDir, "model_comparison_summary.csv"))
 saveRDS(summary_tbl,   paste0(outDir, "model_comparison_summary.rds"))
 
+
+# Clean up.
 t.end <- Sys.time()
 
 print(round(t.end - t.start, 0))

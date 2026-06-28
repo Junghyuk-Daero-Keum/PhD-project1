@@ -1,10 +1,12 @@
 ##%######################################################%##
 #                                                          #
-####        8515 bayes (monthly-SD variant)             ####
+####         8515 bayesian analyses and results         ####
 #                                                          #
 ##%######################################################%##
 
-# Variant of script 15. Reads monthly-SD 8515 dataset.
+# This script fits Bayesian models and produces the forest plot, PPC figure,
+# and MCMC diagnostics table using 85th/15th percentile extreme climate variables.
+
 
 # Directories.
 inDir  <- "15_8515_results/"
@@ -17,6 +19,7 @@ sink(paste0(outDir, "log.txt"))
 t.start <- Sys.time()
 print(t.start)
 
+# Load required libraries.
 library(tidyverse)
 library(brms)
 library(nlme)
@@ -25,17 +28,17 @@ library(patchwork)
 
 sessionInfo()
 
-
+# Read required data.
 LPD_biotime_non    <- read_rds(paste0(inDir, "LPD_biotime_non_8515.rds"))
 LPD_biotime_tropic <- read_rds(paste0(inDir, "LPD_biotime_tropic_8515.rds"))
 
-
+# Subset by diel pattern.
 LPD_biotime_non_D    <- LPD_biotime_non    %>% filter(Activity_time == "Diurnal")
 LPD_biotime_non_N    <- LPD_biotime_non    %>% filter(Activity_time == "Nocturnal")
 LPD_biotime_tropic_D <- LPD_biotime_tropic %>% filter(Activity_time == "Diurnal")
 LPD_biotime_tropic_N <- LPD_biotime_tropic %>% filter(Activity_time == "Nocturnal")
 
-
+# Model formulas.
 formula_non <- Lambda ~ `ΔAmax` + `ΔAmin` +
   SDHW + SDCS + WDHW + WDCS + SNHW + SNCS + WNHW + WNCS +
   (1 | Binomial) + (1 | Coordinate) + (1 | Time_series_id)
@@ -44,7 +47,7 @@ formula_tropic <- Lambda ~ `ΔAmax` + `ΔAmin` +
   DHW + DCS + NHW + NCS +
   (1 | Binomial) + (1 | Coordinate) + (1 | Time_series_id)
 
-
+# Fit Bayesian hierarchical models.
 n_cores <- parallel::detectCores()
 
 fit_non      <- brm(formula_non,    data = LPD_biotime_non,      cores = n_cores)
@@ -55,7 +58,7 @@ fit_tropic   <- brm(formula_tropic, data = LPD_biotime_tropic,   cores = n_cores
 fit_tropic_D <- brm(formula_tropic, data = LPD_biotime_tropic_D, cores = n_cores)
 fit_tropic_N <- brm(formula_tropic, data = LPD_biotime_tropic_N, cores = n_cores)
 
-
+# Print brms summaries.
 cat("\n=== brms: non-tropic (all)       ===\n"); print(summary(fit_non))
 cat("\n=== brms: non-tropic (Diurnal)   ===\n"); print(summary(fit_non_D))
 cat("\n=== brms: non-tropic (Nocturnal) ===\n"); print(summary(fit_non_N))
@@ -63,7 +66,7 @@ cat("\n=== brms: tropic     (all)       ===\n"); print(summary(fit_tropic))
 cat("\n=== brms: tropic     (Diurnal)   ===\n"); print(summary(fit_tropic_D))
 cat("\n=== brms: tropic     (Nocturnal) ===\n"); print(summary(fit_tropic_N))
 
-
+# VIF check.
 fixed_non    <- Lambda ~ `ΔAmax` + `ΔAmin` +
   SDHW + SDCS + WDHW + WDCS + SNHW + SNCS + WNHW + WNCS
 fixed_tropic <- Lambda ~ `ΔAmax` + `ΔAmin` + DHW + DCS + NHW + NCS
@@ -88,7 +91,7 @@ print_lme("tropic     (all)",       lme_tropic)
 print_lme("tropic     (Diurnal)",   lme_tropic_D)
 print_lme("tropic     (Nocturnal)", lme_tropic_N)
 
-
+# Save fits.
 saveRDS(fit_non,      file = paste0(outDir, "fit_non.rds"))
 saveRDS(fit_non_D,    file = paste0(outDir, "fit_non_D.rds"))
 saveRDS(fit_non_N,    file = paste0(outDir, "fit_non_N.rds"))
@@ -96,14 +99,14 @@ saveRDS(fit_tropic,   file = paste0(outDir, "fit_tropic.rds"))
 saveRDS(fit_tropic_D, file = paste0(outDir, "fit_tropic_D.rds"))
 saveRDS(fit_tropic_N, file = paste0(outDir, "fit_tropic_N.rds"))
 
-
+# Forest plot.
 var_order <- c("ΔAmax", "ΔAmin",
                "SDHW", "SDCS", "WDHW", "WDCS",
                "SNHW", "SNCS", "WNHW", "WNCS",
                "DHW", "DCS", "NHW", "NCS")
 
 extract_fx <- function(fit, label) {
-  fx <- fixef(fit, probs = c(0.025, 0.165, 0.835, 0.975))
+  fx <- fixef(fit, probs = c(0.025, 1/6, 5/6, 0.975))
   fx <- fx[rownames(fx) != "Intercept", , drop = FALSE]
   nm <- rownames(fx)
   nm <- ifelse(nm %in% c("ΔAmax", "ΔAmin"), nm, sub("Y$", "", nm))
@@ -111,10 +114,10 @@ extract_fx <- function(fit, label) {
     model = label,
     var   = nm,
     est   = fx[, "Estimate"],
-    lo95  = fx[, "Q2.5"],
-    lo67  = fx[, "Q16.5"],
-    hi67  = fx[, "Q83.5"],
-    hi95  = fx[, "Q97.5"]
+    lo95  = fx[, 3],
+    lo67  = fx[, 4],
+    hi67  = fx[, 5],
+    hi95  = fx[, 6]
   )
 }
 
@@ -209,7 +212,7 @@ combined <- title_block("Non-tropic") /
 ggsave(paste0(outDir, "bayesian_forest_8515.png"),
        combined, width = 11, height = 10, dpi = 300, bg = "white")
 
-
+# PPC.
 make_ppc <- function(fit, title) {
   pp_check(fit, ndraws = 100) +
     labs(title = title, x = "Lambda", y = "Density") +
@@ -232,7 +235,7 @@ ppc_combined <-
 ggsave(paste0(outDir, "ppc_8515.png"),
        ppc_combined, width = 12, height = 7, dpi = 300, bg = "white")
 
-
+# MCMC diagnostics table.
 extract_diagnostics <- function(fit, label) {
   fx <- as.data.frame(summary(fit)$fixed) %>%
     rownames_to_column("Parameter") %>%
@@ -275,7 +278,7 @@ cat(sprintf("  Max Rhat:     %.3f\n", max(diag_tbl$Rhat,     na.rm = TRUE)))
 cat(sprintf("  Min Bulk_ESS: %d\n",   min(diag_tbl$Bulk_ESS, na.rm = TRUE)))
 cat(sprintf("  Min Tail_ESS: %d\n",   min(diag_tbl$Tail_ESS, na.rm = TRUE)))
 
-
+# Clean up.
 t.end <- Sys.time()
 
 print(round(t.end - t.start, 0))

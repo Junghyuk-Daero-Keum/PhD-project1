@@ -1,13 +1,12 @@
 ##%######################################################%##
 #                                                          #
-####          Future map (monthly-SD variant)           ####
+####                     Future map                     ####
 #                                                          #
 ##%######################################################%##
 
-# Standalone variant of script 10 for the monthly-SD pipeline.
-# Self-sufficient: downloads NEX-GDDP CMIP6 data, computes its own
-# baseline SD (252 monthly means), and reads only from monthly-SD
-# upstream outputs (5_*, 6_*, 2_*).
+# This script projects population trajectories from 2030 to 2050 under four
+# SSP scenarios and one current trajectory from 2006 to 2025 (CPC).
+
 
 # Directories.
 dataDir   <- "0_data/"
@@ -23,6 +22,7 @@ sink(paste0(outDir, "log.txt"))
 t.start <- Sys.time()
 print(t.start)
 
+# Load required libraries.
 library(tidyverse)
 library(ncdf4)
 library(brms)
@@ -34,7 +34,7 @@ library(rnaturalearthdata)
 
 sessionInfo()
 
-
+# Read required data.
 LPD_biotime_non    <- read_rds(paste0(inDir_loc, "LPD_biotime_non.rds"))
 LPD_biotime_tropic <- read_rds(paste0(inDir_loc, "LPD_biotime_tropic.rds"))
 coords             <- read_rds(paste0(inDir_cpc, "coords.rds"))
@@ -42,7 +42,7 @@ cpc_data           <- read_rds(paste0(inDir_cpc, "cpc_data.rds"))
 fit_non            <- read_rds(paste0(inDir_fit, "fit_non.rds"))
 fit_tropic         <- read_rds(paste0(inDir_fit, "fit_tropic.rds"))
 
-
+# Locations to project. 
 locs <- bind_rows(
   LPD_biotime_non    %>% distinct(Coordinate, Latitude, Longitude),
   LPD_biotime_tropic %>% distinct(Coordinate, Latitude, Longitude)
@@ -52,7 +52,7 @@ locs <- bind_rows(
   left_join(coords %>% select(Coordinate, lat_idx, lon_idx, grid_lat, grid_lon),
             by = "Coordinate")
 
-
+# Match each location to the nearest NEX-GDDP 0.25 deg grid cell.
 nex_lat <- seq(-59.875, 89.875, by = 0.25)
 nex_lon <- seq(0.125, 359.875, by = 0.25)
 
@@ -63,7 +63,7 @@ locs <- locs %>%
     nex_lon_idx = sapply(lon360,   function(x) which.min(abs(nex_lon - x)))
   )
 
-
+# Extend CPC tmax/tmin downloads until 2025 if required (script 2 covered 1979-2021).
 cpc_extra_years <- 2022:2025
 download_base   <- "https://downloads.psl.noaa.gov/Datasets/cpc_global_temp/"
 tmax_dir <- paste0(dataDir, "tmax/")
@@ -83,7 +83,7 @@ for (var in c("tmax", "tmin")) {
 }
 cat("CPC files (2022-2025) ready.\n")
 
-
+# Append CPC 2022-2025 to cpc_data for unique location grid cells.
 unique_cpc_cells <- locs %>% distinct(lat_idx, lon_idx)
 cpc_extra_list <- vector("list", length(cpc_extra_years))
 
@@ -123,7 +123,7 @@ cpc_data <- bind_rows(cpc_data, bind_rows(cpc_extra_list)) %>%
 rm(cpc_extra_list)
 
 
-# Monthly-SD baseline (KEY CHANGE from original script 10).
+# Baseline (1980-2000) annual-mean and monthly SD.
 baseline_sd <- cpc_data %>%
   filter(year(date) >= 1980, year(date) <= 2000) %>%
   mutate(year = year(date), month = month(date)) %>%
@@ -140,15 +140,21 @@ baseline_sd <- cpc_data %>%
 cat(sprintf("\nMonthly-SD baseline: %d cells, n_months range [%d, %d] (expected 252)\n",
             nrow(baseline_sd), min(baseline_sd$n_months), max(baseline_sd$n_months)))
 
-
+# Calculate thresholds for extreme events.
+# md_seq: MMDD codes for all 365 days of a non-leap year (e.g. 0101..1231).
 md_seq    <- as.integer(format(seq(as.Date("1994-01-01"),
                                    as.Date("1994-12-31"), by = "day"),
                                "%m%d"))
 n_md      <- length(md_seq)
+
+# For each calendar day, a centred 15-day window (±7 days),
+# wrapping around the year boundary (late Dec <-> early Jan).
 md_window <- lapply(seq_len(n_md), function(i) {
   md_seq[((i - 1 + (-7:7)) %% n_md) + 1L]
 })
 
+# Per grid cell: 10th/90th percentile of tmax & tmin for each calendar day,
+# pooled over the 1980-2000 baseline within that day's 15-day window.
 compute_thresholds <- function(cell_df) {
   cell_df <- cell_df %>% mutate(md = month(date) * 100L + day(date))
   b <- cell_df %>% filter(year(date) >= 1980, year(date) <= 2000)
@@ -166,18 +172,20 @@ compute_thresholds <- function(cell_df) {
          thr_tmin_hw = thr_tmin_hw, thr_tmin_cs = thr_tmin_cs)
 }
 
+# Compute the 365-day threshold table independently for every grid cell.
 cat("Computing per-cell calendar-day thresholds ...\n")
 thresholds <- cpc_data %>%
   group_by(lat_idx, lon_idx) %>%
   group_modify(~ compute_thresholds(.x)) %>%
   ungroup()
 
-
+# Create function to leave only 3 days or more extreme event.
 consec3 <- function(x) {
   x <- ifelse(is.na(x), FALSE, x)
   r <- rle(x); r$values <- r$values & (r$lengths >= 3); inverse.rle(r)
 }
 
+# Per-year extreme-event Y/N from one location's daily series with thresholds joined.
 events_non_year <- function(df, grid_lat) {
   df %>%
     arrange(date) %>%
@@ -222,7 +230,7 @@ events_tropic_year <- function(df) {
 }
 
 
-# NEX-GDDP online retrieval - download and cache to monthly-SD output folder.
+# NEX-GDDP online retrieval setup (AWS S3 mirror; download per-file then read locally).
 nex_base <- "https://nex-gddp-cmip6.s3.us-west-2.amazonaws.com/NEX-GDDP-CMIP6/"
 
 nex_models <- tibble(
@@ -236,7 +244,7 @@ nex_years <- 2027:2050
 
 nex_unique <- locs %>% distinct(nex_lat_idx, nex_lon_idx)
 
-
+# Download one model/scenario/year/variable .nc and extract data from population locations.
 read_nex_year <- function(model_row, scenario, year, var, cells) {
   url <- sprintf("%s%s/%s/%s/%s/%s_day_%s_%s_%s_%s_%d_v2.0.nc",
                  nex_base, model_row$model, scenario, model_row$realization,
@@ -251,10 +259,12 @@ read_nex_year <- function(model_row, scenario, year, var, cells) {
   nc <- nc_open(tmp)
   ndays <- nc$dim$time$len
   dates <- seq(as.Date(paste0(year, "-01-01")), by = "day", length.out = ndays)
-
+  
+  # Chunks are 1 day slice from NetCDF files.
+  # Read the whole year data at once and index in R instead.
   arr <- ncvar_get(nc, var)
-  arr[arr < -1e30] <- NA
-  arr <- arr - 273.15
+  arr[arr < -1e30] <- NA # Change missing value into NA
+  arr <- arr - 273.15 # Kelvin -> celsius
   nc_close(nc)
 
   out_list <- vector("list", nrow(cells))
@@ -270,6 +280,7 @@ read_nex_year <- function(model_row, scenario, year, var, cells) {
   bind_rows(out_list) %>% rename(!!var := value)
 }
 
+# Assemble the full 2027-2050 daily tmax/tmin series for one model x scenario.
 build_model_scenario_daily <- function(model_row, scenario) {
   yr_list <- vector("list", length(nex_years))
   for (yi in seq_along(nex_years)) {
@@ -286,6 +297,7 @@ build_model_scenario_daily <- function(model_row, scenario) {
     filter(!(month(date) == 2 & day(date) == 29))
 }
 
+# Ensure the 3 per-model daily caches exist for one scenario; fetch missing ones in parallel.
 fetch_scenario_caches <- function(scenario) {
   cat(sprintf("\n=== Scenario: %s ===\n", scenario))
 
@@ -309,7 +321,8 @@ fetch_scenario_caches <- function(scenario) {
   }
 }
 
-
+# Set time frame for given year.
+# For year Y: ΔAmax and ΔAmin use (Y, Y-4) while extreme events are based on Y-1.
 build_predictors_loc <- function(loc, daily_loc, transitions) {
   ann <- daily_loc %>%
     mutate(year = year(date)) %>%
@@ -351,7 +364,7 @@ build_predictors_loc <- function(loc, daily_loc, transitions) {
            -year_prev, -event_year)
 }
 
-
+# Calculate posterior lambda for each population. No random effects involved.
 predict_lambda <- function(predictors_df, region) {
   fit <- if (region == "non") fit_non else fit_tropic
   nd  <- predictors_df %>%
@@ -361,13 +374,15 @@ predict_lambda <- function(predictors_df, region) {
   colMeans(pe)
 }
 
+# Population start size 100.
 evolve_population <- function(predictors_df, region, start_size = 100) {
   lam <- predict_lambda(predictors_df, region)
   if (anyNA(lam)) return(NA_real_)
   start_size * prod(10 ^ lam)
 }
 
-
+# Run pipeline for a daily climate object on every location.
+# cell_lat_col / cell_lon_col: column names in `daily` and `locs` for the grid cell.
 run_pipeline <- function(daily, locs_in, transitions,
                          cell_lat_col, cell_lon_col) {
   land_cells <- daily %>%
@@ -412,7 +427,7 @@ run_pipeline <- function(daily, locs_in, transitions,
 # Ensure per-(model x scenario) daily caches exist in monthly-SD outDir.
 for (sc in scenarios) fetch_scenario_caches(sc)
 
-
+# Set population-status classifier.
 classify <- function(N) case_when(
   is.na(N) ~ NA_character_,
   N >= 105  ~ "up",
@@ -420,6 +435,8 @@ classify <- function(N) case_when(
   TRUE      ~ "stable"
 )
 
+# Future projections: 2030 -> 2050.
+# Per-GCM pipeline independently; average final N across GCMs, then classify.
 future_transitions <- 2031:2050
 future_results     <- locs %>% select(Coordinate, Latitude, Longitude, region)
 
@@ -434,7 +451,7 @@ for (sc in scenarios) {
   future_results[[paste0("status_", sc)]] <- classify(N_mean)
 }
 
-
+# Current map: 2006-2025 using CPC.
 cpc_recent <- cpc_data %>% filter(year(date) >= 2002, year(date) <= 2025)
 N_cur <- run_pipeline(cpc_recent, locs, transitions = 2006:2025,
                       "lat_idx", "lon_idx")
@@ -442,7 +459,7 @@ future_results[["status_current"]] <- classify(N_cur)
 
 saveRDS(future_results, file = paste0(outDir, "future_results.rds"))
 
-
+# Plotting.
 shape_map <- c(up = 24, down = 25, stable = 21)
 fill_map  <- c(up = "#1f4ea1", down = "#b00026", stable = "white")
 color_map <- c(up = "#1f4ea1", down = "#b00026", stable = "black")
@@ -497,7 +514,7 @@ d_cur <- future_results %>%
   transmute(Latitude, Longitude, status = status_current)
 panels[["current"]] <- panel_plot(d_cur, "2006-2025")
 
-
+# Layout: current panel on top spanning full width; SSPs in 2x2 below.
 layout <- c(
   patchwork::area(1, 1, 1, 2),
   patchwork::area(2, 1), patchwork::area(2, 2),
@@ -509,6 +526,7 @@ combined <- (panels[["current"]] + theme(plot.margin = margin(2, 4, 4, 4))) +
   plot_layout(design = layout, heights = c(1, 1, 1))
 
 
+# Save prepared data & clean up.
 ggsave(paste0(outDir, "future_map.png"),
        combined, width = 14, height = 9, dpi = 300, bg = "white")
 

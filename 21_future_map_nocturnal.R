@@ -1,11 +1,13 @@
 ##%######################################################%##
 #                                                          #
-####     Future map nocturnal (monthly-SD variant)      ####
+####            Future map: Nocturnal species           ####
 #                                                          #
 ##%######################################################%##
 
-# Variant of script 20. baseline SD is 252 monthly means; brms fits read
-# from 6_*. NEX-GDDP caches reused from original script 10.
+# This script projects population trajectories from 2030 to 2050 under four
+# SSP scenarios and one current trajectory from 2006 to 2025 (CPC).
+# Using nocturnal-species Bayesian fits (fit_non_N, fit_tropic_N).
+
 
 # Directories.
 dataDir       <- "0_data/"
@@ -22,6 +24,7 @@ sink(paste0(outDir, "log.txt"))
 t.start <- Sys.time()
 print(t.start)
 
+# Load required libraries.
 library(tidyverse)
 library(ncdf4)
 library(brms)
@@ -32,7 +35,7 @@ library(rnaturalearthdata)
 
 sessionInfo()
 
-
+# Read required data.
 LPD_biotime_non    <- read_rds(paste0(inDir_loc, "LPD_biotime_non.rds"))
 LPD_biotime_tropic <- read_rds(paste0(inDir_loc, "LPD_biotime_tropic.rds"))
 coords             <- read_rds(paste0(inDir_cpc, "coords.rds"))
@@ -40,7 +43,7 @@ cpc_data           <- read_rds(paste0(inDir_cpc, "cpc_data.rds"))
 fit_non            <- read_rds(paste0(inDir_fit, "fit_non_N.rds"))
 fit_tropic         <- read_rds(paste0(inDir_fit, "fit_tropic_N.rds"))
 
-
+# Locations to project.
 locs <- bind_rows(
   LPD_biotime_non    %>% distinct(Coordinate, Latitude, Longitude),
   LPD_biotime_tropic %>% distinct(Coordinate, Latitude, Longitude)
@@ -50,7 +53,7 @@ locs <- bind_rows(
   left_join(coords %>% select(Coordinate, lat_idx, lon_idx, grid_lat, grid_lon),
             by = "Coordinate")
 
-
+# Match each location to the nearest NEX-GDDP 0.25 deg grid cell.
 nex_lat <- seq(-59.875, 89.875, by = 0.25)
 nex_lon <- seq(0.125, 359.875, by = 0.25)
 
@@ -61,7 +64,7 @@ locs <- locs %>%
     nex_lon_idx = sapply(lon360,   function(x) which.min(abs(nex_lon - x)))
   )
 
-
+# Aaa CPC 2022-2025 to cpc_data.
 cpc_extra_years  <- 2022:2025
 unique_cpc_cells <- locs %>% distinct(lat_idx, lon_idx)
 tmax_dir         <- paste0(dataDir, "tmax/")
@@ -103,7 +106,7 @@ cpc_data <- bind_rows(cpc_data, bind_rows(cpc_extra_list)) %>%
 rm(cpc_extra_list)
 
 
-# Monthly-SD baseline (KEY CHANGE).
+# Baseline (1980-2000) annual-mean and monthly SD per CPC cell.
 baseline_sd <- cpc_data %>%
   filter(year(date) >= 1980, year(date) <= 2000) %>%
   mutate(year = year(date), month = month(date)) %>%
@@ -120,7 +123,7 @@ baseline_sd <- cpc_data %>%
 cat(sprintf("\nMonthly-SD baseline: %d cells, n_months range [%d, %d] (expected 252)\n",
             nrow(baseline_sd), min(baseline_sd$n_months), max(baseline_sd$n_months)))
 
-
+# Per-cell calendar-day thresholds (10/90 percentile, centred 15-day window).
 md_seq    <- as.integer(format(seq(as.Date("1994-01-01"),
                                    as.Date("1994-12-31"), by = "day"),
                                "%m%d"))
@@ -152,7 +155,7 @@ thresholds <- cpc_data %>%
   group_modify(~ compute_thresholds(.x)) %>%
   ungroup()
 
-
+# Create function that leave only 3 days or more extreme events.
 consec3 <- function(x) {
   x <- ifelse(is.na(x), FALSE, x)
   r <- rle(x); r$values <- r$values & (r$lengths >= 3); inverse.rle(r)
@@ -216,7 +219,7 @@ classify <- function(N) case_when(
   TRUE      ~ "stable"
 )
 
-
+# Per-location predictor table for given transition years.
 build_predictors_loc <- function(loc, daily_loc, transitions) {
   ann <- daily_loc %>%
     mutate(year = year(date)) %>%
@@ -258,7 +261,7 @@ build_predictors_loc <- function(loc, daily_loc, transitions) {
            -year_prev, -event_year)
 }
 
-
+# Calculate posterior lambda for each population. No random effects involved.
 predict_lambda <- function(predictors_df, region) {
   fit <- if (region == "non") fit_non else fit_tropic
   nd  <- predictors_df %>%
@@ -274,7 +277,7 @@ evolve_population <- function(predictors_df, region, start_size = 100) {
   start_size * prod(10 ^ lam)
 }
 
-
+# Run pipeline for a daily climate object in every location.
 run_pipeline <- function(daily, locs_in, transitions,
                          cell_lat_col, cell_lon_col) {
   land_cells <- daily %>%
@@ -315,7 +318,8 @@ run_pipeline <- function(daily, locs_in, transitions,
   out
 }
 
-
+# Future projections: 2031-2050.
+# Per-GCM pipeline independently; average final N across GCMs, then classify.
 future_transitions <- 2031:2050
 future_results     <- locs %>% select(Coordinate, Latitude, Longitude, region)
 
@@ -330,7 +334,7 @@ for (sc in scenarios) {
   future_results[[paste0("status_", sc)]] <- classify(N_mean)
 }
 
-
+# Current map: 2006-2025 using CPC.
 cpc_recent <- cpc_data %>% filter(year(date) >= 2002, year(date) <= 2025)
 N_cur <- run_pipeline(cpc_recent, locs, transitions = 2006:2025,
                       "lat_idx", "lon_idx")
@@ -338,7 +342,7 @@ future_results[["status_current"]] <- classify(N_cur)
 
 saveRDS(future_results, file = paste0(outDir, "future_results_nocturnal.rds"))
 
-
+# Plotting.
 shape_map <- c(up = 24, down = 25, stable = 21)
 fill_map  <- c(up = "#1f4ea1", down = "#b00026", stable = "white")
 color_map <- c(up = "#1f4ea1", down = "#b00026", stable = "black")
@@ -403,7 +407,7 @@ combined <- (panels[["current"]] + theme(plot.margin = margin(2, 4, 4, 4))) +
   panels[["ssp370"]] + panels[["ssp585"]] +
   plot_layout(design = layout, heights = c(1, 1, 1))
 
-
+# Save prepared data & clean up.
 ggsave(paste0(outDir, "future_map_nocturnal.png"),
        combined, width = 14, height = 9, dpi = 300, bg = "white")
 

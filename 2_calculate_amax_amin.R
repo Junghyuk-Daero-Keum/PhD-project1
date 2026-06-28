@@ -1,15 +1,11 @@
 ##%######################################################%##
 #                                                          #
-####     ΔAmax/ΔAmin with monthly-SD denominator        ####
+####             Calculate ΔAmax and ΔAmin              ####
 #                                                          #
 ##%######################################################%##
 
-# Standalone variant of script 2. Identical pipeline to the original except
-# the SD denominator is the SD of 252 monthly means (21 yrs x 12 mo over
-# 1980-2000) per grid cell, instead of the SD of 21 annual means.
-# Numerator (4-year change in annual means) is unchanged.
-# Self-sufficient: does its own CPC download, land-mask validation, and
-# cpc_data extraction; does NOT depend on the original script 2's outputs.
+# This script calculates ΔAmax and ΔAmin for every location in the dataset (i.e., LPD_biotime).
+
 
 # Directories.
 dataDir <- "0_data/"
@@ -40,7 +36,8 @@ LPD_biotime <- LPD_biotime %>%
   ungroup() %>%
   relocate(Coordinate, .before = Latitude)
 
-# Climate data is available from 1979 onwards; remove population records requiring earlier data.
+# Climate data is available from 1979 onwards; We calculate climate variables up to 5yrs from observation period.
+# Thus, the earliest record we can use is the 1983 observation.
 LPD_biotime <- LPD_biotime %>%
   filter(Year >= 1983)
 
@@ -83,6 +80,8 @@ coords <- LPD_biotime %>%
   )
 
 # Build land mask & validate grid cells.
+# Read one time slice (Jul 13; My birth day) from every year.
+# A cell is "land" only if it has valid data in ALL years.
 land_mask <- matrix(TRUE, nrow = 720, ncol = 360)  # [lon, lat]
 
 for (y in cpc_years) {
@@ -95,13 +94,16 @@ for (y in cpc_years) {
 }
 
 # Validate each coordinate's grid cell.
+# If ocean, reassign to the nearest adjacent land cell (N/S/E/W).
+# If no adjacent land cell exists (e.g., remote island), drop the coordinate.
 coords$reassigned <- FALSE
 coords$valid <- TRUE
 
 for (i in 1:nrow(coords)) {
   if (land_mask[coords$lon_idx[i], coords$lat_idx[i]]) next
 
-  adj <- tibble(
+  # Rank the 4 adjacent neighbours by true distance to the point.
+  adj <- tibble( 
     adj_lat_idx = coords$lat_idx[i] + c(-1, 1, 0, 0),
     adj_lon_idx = coords$lon_idx[i] + c(0, 0, 1, -1)
   ) %>%
@@ -113,6 +115,7 @@ for (i in 1:nrow(coords)) {
     ) %>%
     arrange(dist)
 
+  # Take the nearest neighbour that is land; adopt its grid cell.
   found <- FALSE
   for (j in 1:nrow(adj)) {
     if (land_mask[adj$adj_lon_idx[j], adj$adj_lat_idx[j]]) {
@@ -125,7 +128,7 @@ for (i in 1:nrow(coords)) {
       break
     }
   }
-  if (!found) coords$valid[i] <- FALSE
+  if (!found) coords$valid[i] <- FALSE  # No adjacent land -> drop later.
 }
 
 dropped_coords <- coords %>% filter(!valid)
@@ -175,7 +178,8 @@ for (yi in seq_along(cpc_years)) {
 
 cpc_data <- bind_rows(cpc_list)
 
-# Remove Feb 29 (leap days).
+# To maintain a consistent calendar-day climatological baseline, 
+# February 29 was removed from the daily data to standardize all years to 365 days.
 cpc_data <- cpc_data %>%
   filter(!(month(date) == 2 & day(date) == 29))
 
@@ -191,7 +195,7 @@ official_missing <- as.Date(c(
   "1992-07-31"
 ))
 
-# Check missing-dates.
+# Check missing-dates outside of official missing dates.
 missing_rows <- cpc_data %>% filter(is.na(tmax) | is.na(tmin))
 na_tmax <- sum(is.na(missing_rows$tmax))
 na_tmin <- sum(is.na(missing_rows$tmin))
@@ -250,7 +254,7 @@ annual_means <- cpc_data %>%
     .groups = "drop"
   )
 
-# Baseline period (1980-2000): SD computed over 252 monthly means per grid cell.
+# Baseline period (1980-2000): SD computed over 252 (21yr x 12m) monthly means per grid cell.
 monthly_means_baseline <- cpc_data %>%
   filter(year(date) >= 1980, year(date) <= 2000) %>%
   mutate(year = year(date), month = month(date)) %>%
