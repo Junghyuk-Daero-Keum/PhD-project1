@@ -234,8 +234,8 @@ events_tropic_year <- function(df) {
 nex_base <- "https://nex-gddp-cmip6.s3.us-west-2.amazonaws.com/NEX-GDDP-CMIP6/"
 
 nex_models <- tibble(
-  model       = c("GFDL-ESM4", "MRI-ESM2-0", "UKESM1-0-LL"),
-  realization = c("r1i1p1f1",  "r1i1p1f1",   "r1i1p1f2"),
+  model       = c("GFDL-ESM4", "MRI-ESM2-0", "CanESM5"),
+  realization = c("r1i1p1f1",  "r1i1p1f1",   "r1i1p1f1"),
   grid        = c("gr1",       "gn",         "gn")
 )
 
@@ -258,7 +258,19 @@ read_nex_year <- function(model_row, scenario, year, var, cells) {
 
   nc <- nc_open(tmp)
   ndays <- nc$dim$time$len
-  dates <- seq(as.Date(paste0(year, "-01-01")), by = "day", length.out = ndays)
+
+  # NEX-GDDP-CMIP6 stores the data in a form that is hard to read, so each day
+  # has to be given a date first. Some GCMs have leap days and some do not;
+  # assign the dates accordingly.
+  cal       <- ncatt_get(nc, "time", "calendar")$value
+  gregorian <- seq(as.Date(paste0(year, "-01-01")),
+                   as.Date(paste0(year, "-12-31")), by = "day")
+  dates     <- if (cal %in% c("365_day", "noleap")) {
+    gregorian[format(gregorian, "%m%d") != "0229"]
+  } else {
+    gregorian
+  }
+  stopifnot(length(dates) == ndays)
   
   # Chunks are 1 day slice from NetCDF files.
   # Read the whole year data at once and index in R instead.

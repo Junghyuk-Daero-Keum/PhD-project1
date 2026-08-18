@@ -95,12 +95,12 @@ formula_mean <- Lambda ~ `ΔAmean` +
 
 n_cores <- parallel::detectCores()
 
-fitA_non      <- brm(formula_mean, data = LPD_biotime_non,      cores = n_cores)
-fitA_non_D    <- brm(formula_mean, data = LPD_biotime_non_D,    cores = n_cores)
-fitA_non_N    <- brm(formula_mean, data = LPD_biotime_non_N,    cores = n_cores)
-fitA_tropic   <- brm(formula_mean, data = LPD_biotime_tropic,   cores = n_cores)
-fitA_tropic_D <- brm(formula_mean, data = LPD_biotime_tropic_D, cores = n_cores)
-fitA_tropic_N <- brm(formula_mean, data = LPD_biotime_tropic_N, cores = n_cores)
+fitA_non      <- brm(formula_mean, data = LPD_biotime_non,      cores = n_cores, seed = 1)
+fitA_non_D    <- brm(formula_mean, data = LPD_biotime_non_D,    cores = n_cores, seed = 1)
+fitA_non_N    <- brm(formula_mean, data = LPD_biotime_non_N,    cores = n_cores, seed = 1)
+fitA_tropic   <- brm(formula_mean, data = LPD_biotime_tropic,   cores = n_cores, seed = 1)
+fitA_tropic_D <- brm(formula_mean, data = LPD_biotime_tropic_D, cores = n_cores, seed = 1)
+fitA_tropic_N <- brm(formula_mean, data = LPD_biotime_tropic_N, cores = n_cores, seed = 1)
 
 
 cat("\n=== Model A: non-tropic (all)       ===\n"); print(summary(fitA_non))

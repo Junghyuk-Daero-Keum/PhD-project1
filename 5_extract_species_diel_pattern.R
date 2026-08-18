@@ -52,8 +52,8 @@ diel_lookup <- full_join(sb, rt, by = "Binomial",
   select(Binomial, Activity_time)
 
 # Attach diel pattern to each LPD_biotime subset.
-LPD_biotime_non    <- LPD_biotime_non    %>% left_join(diel_lookup, by = "Binomial")
-LPD_biotime_tropic <- LPD_biotime_tropic %>% left_join(diel_lookup, by = "Binomial")
+LPD_biotime_non    <- LPD_biotime_non    %>% left_join(diel_lookup, by = c("rdb_binomial" = "Binomial"))
+LPD_biotime_tropic <- LPD_biotime_tropic %>% left_join(diel_lookup, by = c("rdb_binomial" = "Binomial"))
 
 
 # Report diel-pattern coverage.

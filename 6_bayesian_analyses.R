@@ -54,13 +54,13 @@ formula_tropic <- Lambda ~ `ΔAmax` + `ΔAmin` +
 # brms defaults: 4 chains, 2000 iterations (1000 warmup + 1000 sampling).
 n_cores <- parallel::detectCores()
 
-fit_non      <- brm(formula_non,    data = LPD_biotime_non,      cores = n_cores)
-fit_non_D    <- brm(formula_non,    data = LPD_biotime_non_D,    cores = n_cores)
-fit_non_N    <- brm(formula_non,    data = LPD_biotime_non_N,    cores = n_cores)
+fit_non      <- brm(formula_non,    data = LPD_biotime_non,      cores = n_cores, seed = 1)
+fit_non_D    <- brm(formula_non,    data = LPD_biotime_non_D,    cores = n_cores, seed = 1)
+fit_non_N    <- brm(formula_non,    data = LPD_biotime_non_N,    cores = n_cores, seed = 1)
 
-fit_tropic   <- brm(formula_tropic, data = LPD_biotime_tropic,   cores = n_cores)
-fit_tropic_D <- brm(formula_tropic, data = LPD_biotime_tropic_D, cores = n_cores)
-fit_tropic_N <- brm(formula_tropic, data = LPD_biotime_tropic_N, cores = n_cores)
+fit_tropic   <- brm(formula_tropic, data = LPD_biotime_tropic,   cores = n_cores, seed = 1)
+fit_tropic_D <- brm(formula_tropic, data = LPD_biotime_tropic_D, cores = n_cores, seed = 1)
+fit_tropic_N <- brm(formula_tropic, data = LPD_biotime_tropic_N, cores = n_cores, seed = 1)
 
 
 # Print brms summaries.

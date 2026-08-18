@@ -192,7 +192,7 @@ ev_rates_tropic <- function(daily_thr, yrs, sd_tmax, sd_tmin) {
 }
 
 # Compute present and future predictors 
-gcms      <- c("GFDL-ESM4", "MRI-ESM2-0", "UKESM1-0-LL")
+gcms      <- c("GFDL-ESM4", "MRI-ESM2-0", "CanESM5")
 scenarios <- c("ssp126", "ssp245", "ssp370", "ssp585")
 ev_cols_non    <- c("SDHW", "SDCS", "WDHW", "WDCS", "SNHW", "SNCS", "WNHW", "WNCS", "Amax", "Amin")
 ev_cols_tropic <- c("DHW", "DCS", "NHW", "NCS", "Amax", "Amin")
@@ -226,7 +226,7 @@ for (sc in c("current", scenarios)) {
         select(md, starts_with("thr"))
       daily <- gcm_data %>% filter(.data[[lat_col]] == loc[[lat_col]],
                                    .data[[lon_col]] == loc[[lon_col]])
-      if (nrow(daily) == 0) next
+      if (nrow(daily) == 0 || all(is.na(daily$tmax))) next
       daily_thr <- daily %>%
         mutate(md = month(date) * 100L + day(date)) %>%
         left_join(thr_loc, by = "md")
@@ -249,7 +249,7 @@ for (sc in c("current", scenarios)) {
         select(md, starts_with("thr"))
       daily <- gcm_data %>% filter(.data[[lat_col]] == loc[[lat_col]],
                                    .data[[lon_col]] == loc[[lon_col]])
-      if (nrow(daily) == 0) next
+      if (nrow(daily) == 0 || all(is.na(daily$tmax))) next
       daily_thr <- daily %>%
         mutate(md = month(date) * 100L + day(date)) %>%
         left_join(thr_loc, by = "md")

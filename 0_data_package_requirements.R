@@ -102,6 +102,13 @@ library(renv)
 pckgs <- unique(dependencies(getwd()))
 unique(pckgs$Package)
 
+pckg_names <- sort(unique(pckgs$Package))
+pckg_versions <- data.frame(
+  package = pckg_names,
+  version = sapply(pckg_names, function(p) as.character(packageVersion(p)))
+)
+print(pckg_versions, row.names = FALSE)
+
 sessionInfo()
 
 t.end <- Sys.time()

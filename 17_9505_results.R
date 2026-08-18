@@ -161,8 +161,8 @@ diel_lookup <- full_join(sb, rt, by = "Binomial", suffix = c("_sb", "_rt")) %>%
   mutate(Activity_time = coalesce(Activity_time_sb, Activity_time_rt)) %>%
   select(Binomial, Activity_time)
 
-LPD_biotime_non    <- LPD_biotime_non    %>% left_join(diel_lookup, by = "Binomial")
-LPD_biotime_tropic <- LPD_biotime_tropic %>% left_join(diel_lookup, by = "Binomial")
+LPD_biotime_non    <- LPD_biotime_non    %>% left_join(diel_lookup, by = c("rdb_binomial" = "Binomial"))
+LPD_biotime_tropic <- LPD_biotime_tropic %>% left_join(diel_lookup, by = c("rdb_binomial" = "Binomial"))
 
 LPD_biotime_non    <- LPD_biotime_non    %>% filter(Lambda != 0)
 LPD_biotime_tropic <- LPD_biotime_tropic %>% filter(Lambda != 0)
