@@ -6,9 +6,7 @@
 
 # This script projects population trajectories from 2031 to 2050 under four SSP
 # scenarios, and a hindcast from 2006 to 2025, using the delta-adjusted climate
-# built in script 22. Each of 2000 realisations draws one GCM and one posterior
-# draw and applies them to every location, so that populations are classified by
-# how often they are projected to grow rather than by a single averaged outcome.
+# built in script 10.
 # Using diurnal-species Bayesian fits (fit_non_D, fit_tropic_D).
 
 
@@ -314,17 +312,16 @@ realisation_prob <- function(S_list) {
   rowMeans(grew)
 }
 
-results <- locs %>% select(Coordinate, Latitude, Longitude, region)
+future_results <- locs %>% select(Coordinate, Latitude, Longitude, region)
 
 for (sc in scenarios) {
   S_list <- S_future[paste(models, sc)]
-  results[[paste0("p_", sc)]] <- realisation_prob(S_list)
+  future_results[[paste0("p_", sc)]] <- realisation_prob(S_list)
 }
-results[["p_current"]] <- realisation_prob(list(S_past))
+future_results[["p_current"]] <- realisation_prob(list(S_past))
 
 # Populations are classified by how often they are projected to grow, not by the
-# size of the projected change. Bands follow the calibrated likelihood language
-# used for climate projections, so that direction and confidence are separated.
+# size of the projected change. 
 classify <- function(p) case_when(
   is.na(p)   ~ NA_character_,
   p >= 0.90  ~ "up_vl",
@@ -337,12 +334,12 @@ classify <- function(p) case_when(
 status_levels <- c("up_vl", "up_l", "unclear", "down_l", "down_vl")
 
 for (nm in c(paste0("p_", scenarios), "p_current")) {
-  results[[sub("^p_", "status_", nm)]] <- classify(results[[nm]])
+  future_results[[sub("^p_", "status_", nm)]] <- classify(future_results[[nm]])
 }
 
 # Tropical populations are reported as a whole, but northern and southern
 # non-tropical populations are kept apart because the two hemispheres diverge.
-results <- results %>%
+future_results <- future_results %>%
   mutate(grp = case_when(region == "tropic" ~ "Tropical",
                          Latitude > 0       ~ "Non-tropical N",
                          TRUE               ~ "Non-tropical S"))
@@ -350,7 +347,7 @@ results <- results %>%
 grp_levels   <- c("Non-tropical N", "Non-tropical S", "Tropical")
 panel_levels <- c("current", scenarios)
 
-count_tbl <- results %>%
+count_tbl <- future_results %>%
   pivot_longer(starts_with("status_"), names_to = "panel", values_to = "status") %>%
   mutate(grp    = factor(grp, levels = grp_levels),
          panel  = factor(sub("^status_", "", panel), levels = panel_levels),
@@ -368,38 +365,7 @@ count_tbl <- results %>%
 cat("\n=== Category counts (inc_dec above 1 means increases outnumber decreases) ===\n")
 print(as.data.frame(count_tbl), row.names = FALSE)
 
-# Extreme-event rates per GCM, to show how much of the projected change in event
-# frequency comes from the choice of GCM rather than from the scenario.
-event_cols_non    <- c("SDHW", "SDCS", "SNHW", "SNCS", "WDHW", "WDCS", "WNHW", "WNCS")
-event_cols_tropic <- c("DHW", "DCS", "NHW", "NCS")
-
-event_rate <- function(p, cols) {
-  cols <- intersect(cols, names(p))
-  if (length(cols) == 0) return(tibble(event = character(), rate = double()))
-  p %>%
-    summarise(across(all_of(cols), ~ mean(.x == "Y", na.rm = TRUE))) %>%
-    pivot_longer(everything(), names_to = "event", values_to = "rate")
-}
-
-diag_events <- bind_rows(
-  map_dfr(names(pred_future), function(k) {
-    p <- pred_future[[k]]
-    bind_rows(event_rate(p, event_cols_non), event_rate(p, event_cols_tropic)) %>%
-      mutate(panel = k)
-  }),
-  bind_rows(event_rate(pred_past, event_cols_non),
-            event_rate(pred_past, event_cols_tropic)) %>%
-    mutate(panel = "hindcast")
-)
-
-cat("\n=== Extreme-event rates by model x scenario ===\n")
-print(as.data.frame(diag_events %>%
-                      pivot_wider(names_from = event, values_from = rate) %>%
-                      mutate(across(where(is.numeric), ~ round(.x, 3)))),
-      row.names = FALSE)
-
-saveRDS(results,     file = paste0(outDir, "future_results_diurnal.rds"))
-saveRDS(diag_events, file = paste0(outDir, "event_rates_diurnal.rds"))
+saveRDS(future_results, file = paste0(outDir, "future_results_diurnal.rds"))
 write_csv(count_tbl, paste0(outDir, "category_counts_diurnal.csv"))
 
 # Plotting.
@@ -476,11 +442,11 @@ key_plot <- ggplot(key_df) +
 
 panels <- list()
 for (sc in scenarios) {
-  d <- results %>%
+  d <- future_results %>%
     transmute(Latitude, Longitude, status = .data[[paste0("status_", sc)]])
   panels[[sc]] <- panel_plot(d, toupper(sc))
 }
-d_cur <- results %>%
+d_cur <- future_results %>%
   transmute(Latitude, Longitude, status = status_current)
 panels[["current"]] <- panel_plot(d_cur, "2006-2025")
 

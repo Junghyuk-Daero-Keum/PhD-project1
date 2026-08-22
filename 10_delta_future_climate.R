@@ -5,10 +5,6 @@
 ##%######################################################%##
 
 # This script builds monthly delta-change factors for future climate.
-# For each model x scenario, the GCM monthly mean of a future month (2026-2050)
-# is compared with the matching month 25 years earlier (2001-2025). The resulting
-# monthly differences are later added to observed CPC daily temperatures, so that
-# future series keep observed day-to-day variability but carry the GCM change signal.
 
 
 # Directories.
@@ -301,7 +297,7 @@ deltas <- map_dfr(scenarios, build_deltas)
 
 # NEX-GDDP covers land only, so a location whose nearest grid cell falls on water has
 # no data. Those cells are dropped and the affected locations are excluded from the
-# projections, as in the previous projection script.
+# projections.
 na_cells <- deltas %>%
   filter(is.na(d_tmax) | is.na(d_tmin)) %>%
   distinct(nex_lat_idx, nex_lon_idx)
