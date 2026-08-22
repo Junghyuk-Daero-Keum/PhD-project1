@@ -1,16 +1,16 @@
 ##%######################################################%##
 #                                                          #
-####         9505 bayesian analyses and results         ####
+####         8515 bayesian analyses and results         ####
 #                                                          #
 ##%######################################################%##
 
 # This script fits Bayesian models and produces the forest plot, PPC figure,
-# and MCMC diagnostics table using 95th/5th percentile extreme climate variables.
+# and MCMC diagnostics table using 85th/15th percentile extreme climate variables.
 
 
 # Directories.
-inDir  <- "17_9505_results/"
-outDir <- "18_9505_bayes/"
+inDir  <- "16_8515_results/"
+outDir <- "17_8515_bayes/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
 
@@ -29,8 +29,8 @@ library(patchwork)
 sessionInfo()
 
 # Read required data.
-LPD_biotime_non    <- read_rds(paste0(inDir, "LPD_biotime_non_9505.rds"))
-LPD_biotime_tropic <- read_rds(paste0(inDir, "LPD_biotime_tropic_9505.rds"))
+LPD_biotime_non    <- read_rds(paste0(inDir, "LPD_biotime_non_8515.rds"))
+LPD_biotime_tropic <- read_rds(paste0(inDir, "LPD_biotime_tropic_8515.rds"))
 
 # Subset by diel pattern.
 LPD_biotime_non_D    <- LPD_biotime_non    %>% filter(Activity_time == "Diurnal")
@@ -209,7 +209,7 @@ combined <- title_block("Non-tropic") /
                           0.8,
                           parts_tropic$n_cont + 0.8, parts_tropic$n_bin))
 
-ggsave(paste0(outDir, "bayesian_forest_9505.png"),
+ggsave(paste0(outDir, "bayesian_forest_8515.png"),
        combined, width = 11, height = 10, dpi = 300, bg = "white")
 
 # PPC.
@@ -232,7 +232,7 @@ ppc_combined <-
   plot_layout(guides = "collect") &
   theme(legend.position = "bottom")
 
-ggsave(paste0(outDir, "ppc_9505.png"),
+ggsave(paste0(outDir, "ppc_8515.png"),
        ppc_combined, width = 12, height = 7, dpi = 300, bg = "white")
 
 # MCMC diagnostics table.
@@ -271,7 +271,7 @@ diag_tbl <- bind_rows(
          Bulk_ESS = round(Bulk_ESS),
          Tail_ESS = round(Tail_ESS))
 
-write_csv(diag_tbl, paste0(outDir, "mcmc_diagnostics_9505.csv"))
+write_csv(diag_tbl, paste0(outDir, "mcmc_diagnostics_8515.csv"))
 
 cat("\n=== MCMC diagnostics summary ===\n")
 cat(sprintf("  Max Rhat:     %.3f\n", max(diag_tbl$Rhat,     na.rm = TRUE)))

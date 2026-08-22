@@ -1,15 +1,17 @@
 ##%######################################################%##
 #                                                          #
-####          Bayesian analyses with annual SD         ####
+####              Bayesian analyses with 0              ####
 #                                                          #
 ##%######################################################%##
 
-# This script runs the analyses but uses annual mean temp. values when calculating STA instead of monthly values.
+# This script produces the forest plot, PPC figure, and MCMC diagnostics table
+# for the bayesian analyses with the dataset containing data with lambda = 0.
+
 
 # Directories.
-inDir_loc <- "5_extract_species_diel_pattern/"
-inDir_cpc <- "2_calculate_amax_amin/"
-outDir    <- "14_annual_sta/"
+dataDir <- "0_data/"
+inDir   <- "5_extract_species_diel_pattern/"
+outDir  <- "13_bayesian_analyses_0/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
 
@@ -22,71 +24,14 @@ print(t.start)
 library(tidyverse)
 library(brms)
 library(patchwork)
+library(nlme)
+library(car)
 
 sessionInfo()
 
-
-# Read upstream data from the monthly-SD pipeline.
-LPD_biotime_non    <- read_rds(paste0(inDir_loc, "LPD_biotime_non.rds"))
-LPD_biotime_tropic <- read_rds(paste0(inDir_loc, "LPD_biotime_tropic.rds"))
-coords             <- read_rds(paste0(inDir_cpc, "coords.rds"))
-cpc_data           <- read_rds(paste0(inDir_cpc, "cpc_data.rds"))
-
-
-# Drop monthly-SD ΔAmax/ΔAmin so we can attach annual-SD versions.
-LPD_biotime_non    <- LPD_biotime_non    %>% select(-any_of(c("ΔAmax", "ΔAmin")))
-LPD_biotime_tropic <- LPD_biotime_tropic %>% select(-any_of(c("ΔAmax", "ΔAmin")))
-
-
-# Annual mean tmax/tmin per grid cell (numerator inputs).
-annual_means <- cpc_data %>%
-  mutate(year = year(date)) %>%
-  group_by(lat_idx, lon_idx, year) %>%
-  summarise(
-    mean_tmax = mean(tmax, na.rm = TRUE),
-    mean_tmin = mean(tmin, na.rm = TRUE),
-    .groups = "drop"
-  )
-
-# Baseline 1980-2000: SD of 21 annual means per cell (annual-SD denominator).
-baseline_annual <- annual_means %>%
-  filter(year >= 1980, year <= 2000) %>%
-  group_by(lat_idx, lon_idx) %>%
-  summarise(
-    baseline_sd_tmax = sd(mean_tmax),
-    baseline_sd_tmin = sd(mean_tmin),
-    n_years          = n(),
-    .groups = "drop"
-  )
-
-cat(sprintf("\nAnnual-SD baseline: %d cells, n_years range [%d, %d] (expected 21)\n",
-            nrow(baseline_annual),
-            min(baseline_annual$n_years), max(baseline_annual$n_years)))
-
-
-# Function to attach annual-SD ΔAmax/ΔAmin via Coordinate -> (lat_idx, lon_idx).
-attach_annual_DA <- function(df) {
-  df %>%
-    left_join(coords %>% select(Coordinate, lat_idx, lon_idx), by = "Coordinate") %>%
-    left_join(annual_means, by = c("lat_idx", "lon_idx", "Year" = "year")) %>%
-    rename(mean_tmax_now = mean_tmax, mean_tmin_now = mean_tmin) %>%
-    mutate(year_minus4 = Year - 4L) %>%
-    left_join(annual_means, by = c("lat_idx", "lon_idx", "year_minus4" = "year")) %>%
-    rename(mean_tmax_prev = mean_tmax, mean_tmin_prev = mean_tmin) %>%
-    left_join(baseline_annual %>% select(lat_idx, lon_idx, baseline_sd_tmax, baseline_sd_tmin),
-              by = c("lat_idx", "lon_idx")) %>%
-    mutate(
-      `ΔAmax` = (mean_tmax_now - mean_tmax_prev) / baseline_sd_tmax / 4,
-      `ΔAmin` = (mean_tmin_now - mean_tmin_prev) / baseline_sd_tmin / 4
-    ) %>%
-    select(-mean_tmax_now, -mean_tmin_now, -mean_tmax_prev, -mean_tmin_prev,
-           -baseline_sd_tmax, -baseline_sd_tmin, -lat_idx, -lon_idx, -year_minus4) %>%
-    filter(!is.na(`ΔAmax`), !is.na(`ΔAmin`))
-}
-
-LPD_biotime_non    <- attach_annual_DA(LPD_biotime_non)
-LPD_biotime_tropic <- attach_annual_DA(LPD_biotime_tropic)
-
+# Read required data (Lambda = 0 rows retained).
+LPD_biotime_non    <- read_rds(paste0(inDir, "LPD_biotime_non_0.rds"))
+LPD_biotime_tropic <- read_rds(paste0(inDir, "LPD_biotime_tropic_0.rds"))
 
 # Subset by diel pattern.
 LPD_biotime_non_D    <- LPD_biotime_non    %>% filter(Activity_time == "Diurnal")
@@ -95,7 +40,7 @@ LPD_biotime_tropic_D <- LPD_biotime_tropic %>% filter(Activity_time == "Diurnal"
 LPD_biotime_tropic_N <- LPD_biotime_tropic %>% filter(Activity_time == "Nocturnal")
 
 
-# Model formulas (identical to main monthly-SD pipeline).
+# Model formulas (identical to script 6).
 formula_non <- Lambda ~ `ΔAmax` + `ΔAmin` +
   SDHW + SDCS + WDHW + WDCS + SNHW + SNCS + WNHW + WNCS +
   (1 | Binomial) + (1 | Coordinate) + (1 | Time_series_id)
@@ -103,7 +48,6 @@ formula_non <- Lambda ~ `ΔAmax` + `ΔAmin` +
 formula_tropic <- Lambda ~ `ΔAmax` + `ΔAmin` +
   DHW + DCS + NHW + NCS +
   (1 | Binomial) + (1 | Coordinate) + (1 | Time_series_id)
-
 
 # Fit Bayesian hierarchical models.
 n_cores <- parallel::detectCores()
@@ -116,7 +60,7 @@ fit_tropic   <- brm(formula_tropic, data = LPD_biotime_tropic,   cores = n_cores
 fit_tropic_D <- brm(formula_tropic, data = LPD_biotime_tropic_D, cores = n_cores, seed = 1)
 fit_tropic_N <- brm(formula_tropic, data = LPD_biotime_tropic_N, cores = n_cores, seed = 1)
 
-
+# Print brms summaries.
 cat("\n=== brms: non-tropic (all)       ===\n"); print(summary(fit_non))
 cat("\n=== brms: non-tropic (Diurnal)   ===\n"); print(summary(fit_non_D))
 cat("\n=== brms: non-tropic (Nocturnal) ===\n"); print(summary(fit_non_N))
@@ -125,6 +69,31 @@ cat("\n=== brms: tropic     (Diurnal)   ===\n"); print(summary(fit_tropic_D))
 cat("\n=== brms: tropic     (Nocturnal) ===\n"); print(summary(fit_tropic_N))
 
 
+# VIF check via frequentist lme counterparts.
+fixed_non    <- Lambda ~ `ΔAmax` + `ΔAmin` +
+  SDHW + SDCS + WDHW + WDCS + SNHW + SNCS + WNHW + WNCS
+fixed_tropic <- Lambda ~ `ΔAmax` + `ΔAmin` + DHW + DCS + NHW + NCS
+rand <- list(~1 | Binomial, ~1 | Coordinate, ~1 | Time_series_id)
+
+lme_non      <- lme(fixed_non,    random = rand, data = LPD_biotime_non)
+lme_non_D    <- lme(fixed_non,    random = rand, data = LPD_biotime_non_D)
+lme_non_N    <- lme(fixed_non,    random = rand, data = LPD_biotime_non_N)
+lme_tropic   <- lme(fixed_tropic, random = rand, data = LPD_biotime_tropic)
+lme_tropic_D <- lme(fixed_tropic, random = rand, data = LPD_biotime_tropic_D)
+lme_tropic_N <- lme(fixed_tropic, random = rand, data = LPD_biotime_tropic_N)
+
+print_lme <- function(label, m) {
+  cat(sprintf("\n=== lme: %s ===\n", label))
+  print(summary(m))
+  cat("VIF:\n"); print(vif(m))
+}
+print_lme("non-tropic (all)",       lme_non)
+print_lme("non-tropic (Diurnal)",   lme_non_D)
+print_lme("non-tropic (Nocturnal)", lme_non_N)
+print_lme("tropic     (all)",       lme_tropic)
+print_lme("tropic     (Diurnal)",   lme_tropic_D)
+print_lme("tropic     (Nocturnal)", lme_tropic_N)
+
 # Save fits.
 saveRDS(fit_non,      file = paste0(outDir, "fit_non.rds"))
 saveRDS(fit_non_D,    file = paste0(outDir, "fit_non_D.rds"))
@@ -132,7 +101,6 @@ saveRDS(fit_non_N,    file = paste0(outDir, "fit_non_N.rds"))
 saveRDS(fit_tropic,   file = paste0(outDir, "fit_tropic.rds"))
 saveRDS(fit_tropic_D, file = paste0(outDir, "fit_tropic_D.rds"))
 saveRDS(fit_tropic_N, file = paste0(outDir, "fit_tropic_N.rds"))
-
 
 # Forest plot.
 var_order <- c("ΔAmax", "ΔAmin",
@@ -244,10 +212,77 @@ combined <- title_block("Non-tropic") /
                           0.8,
                           parts_tropic$n_cont + 0.8, parts_tropic$n_bin))
 
-# Save prepared data & clean up.
-ggsave(paste0(outDir, "bayesian_forest_annual_sta.png"),
+ggsave(paste0(outDir, "bayesian_forest_0.png"),
        combined, width = 11, height = 10, dpi = 300, bg = "white")
 
+# PPC.
+make_ppc <- function(fit, title) {
+  pp_check(fit, ndraws = 100) +
+    labs(title = title, x = "Lambda", y = "Density") +
+    theme_classic() +
+    theme(plot.title = element_text(face = "bold", size = 10),
+          plot.margin = margin(t = 12, r = 4, b = 4, l = 4)) +
+    coord_cartesian(clip = "off")
+}
+
+ppc_combined <-
+  (make_ppc(fit_non,      "Non-tropic: All") +
+   make_ppc(fit_non_D,    "Non-tropic: Diurnal") +
+   make_ppc(fit_non_N,    "Non-tropic: Nocturnal")) /
+  (make_ppc(fit_tropic,   "Tropic: All") +
+   make_ppc(fit_tropic_D, "Tropic: Diurnal") +
+   make_ppc(fit_tropic_N, "Tropic: Nocturnal")) +
+  plot_layout(guides = "collect") &
+  theme(legend.position = "bottom")
+
+ggsave(paste0(outDir, "ppc_0.png"),
+       ppc_combined, width = 12, height = 7, dpi = 300, bg = "white")
+
+# MCMC diagnostics table.
+extract_diagnostics <- function(fit, label) {
+  fx <- as.data.frame(summary(fit)$fixed) %>%
+    rownames_to_column("Parameter") %>%
+    select(Parameter, Rhat, Bulk_ESS, Tail_ESS) %>%
+    mutate(Type = "Fixed effect")
+
+  re_list <- summary(fit)$random
+  re_df <- bind_rows(lapply(names(re_list), function(nm) {
+    as.data.frame(re_list[[nm]]) %>%
+      rownames_to_column("Parameter") %>%
+      select(Parameter, Rhat, Bulk_ESS, Tail_ESS) %>%
+      mutate(Type = paste0("Random (", nm, ")"))
+  }))
+
+  sp <- as.data.frame(summary(fit)$spec_pars) %>%
+    rownames_to_column("Parameter") %>%
+    select(Parameter, Rhat, Bulk_ESS, Tail_ESS) %>%
+    mutate(Type = "Sigma")
+
+  bind_rows(fx, re_df, sp) %>%
+    mutate(Model = label, .before = everything())
+}
+
+diag_tbl <- bind_rows(
+  extract_diagnostics(fit_non,      "Non-tropic: All"),
+  extract_diagnostics(fit_non_D,    "Non-tropic: Diurnal"),
+  extract_diagnostics(fit_non_N,    "Non-tropic: Nocturnal"),
+  extract_diagnostics(fit_tropic,   "Tropic: All"),
+  extract_diagnostics(fit_tropic_D, "Tropic: Diurnal"),
+  extract_diagnostics(fit_tropic_N, "Tropic: Nocturnal")
+) %>%
+  mutate(Rhat     = round(Rhat, 3),
+         Bulk_ESS = round(Bulk_ESS),
+         Tail_ESS = round(Tail_ESS))
+
+write_csv(diag_tbl, paste0(outDir, "mcmc_diagnostics_0.csv"))
+
+cat("\n=== MCMC diagnostics summary ===\n")
+cat(sprintf("  Max Rhat:          %.3f\n", max(diag_tbl$Rhat,     na.rm = TRUE)))
+cat(sprintf("  Min Bulk_ESS:      %d\n",   min(diag_tbl$Bulk_ESS, na.rm = TRUE)))
+cat(sprintf("  Min Tail_ESS:      %d\n",   min(diag_tbl$Tail_ESS, na.rm = TRUE)))
+
+
+# Clean up.
 t.end <- Sys.time()
 
 print(round(t.end - t.start, 0))

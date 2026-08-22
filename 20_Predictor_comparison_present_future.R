@@ -9,11 +9,8 @@
 
 
 # Directories.
-dataDir      <- "0_data/"
-inDir_loc    <- "5_extract_species_diel_pattern/"
-inDir_cpc    <- "2_calculate_amax_amin/"
-inDir_future <- "10_future_map/"
-outDir       <- "19_Predictor_comparison_present_future/"
+inDir_delta  <- "10_delta_future_climate/"
+outDir       <- "20_Predictor_comparison_present_future/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
 
@@ -24,54 +21,29 @@ print(t.start)
 
 # Load required libraries.
 library(tidyverse)
-library(ncdf4)
 library(lubridate)
 
 sessionInfo()
 
-# Read required data.
-LPD_non    <- read_rds(paste0(inDir_loc, "LPD_biotime_non.rds"))
-LPD_tropic <- read_rds(paste0(inDir_loc, "LPD_biotime_tropic.rds"))
-coords     <- read_rds(paste0(inDir_cpc, "coords.rds"))
-cpc_data   <- read_rds(paste0(inDir_cpc, "cpc_data.rds"))
+# Read required data. Locations, the extended observed series and the monthly
+# deltas all come from script 10, so the future series built here are the same
+# ones the projections use.
+deltas       <- read_rds(paste0(inDir_delta, "deltas.rds"))
+cpc_data     <- read_rds(paste0(inDir_delta, "cpc_data_ext.rds"))
+locs         <- read_rds(paste0(inDir_delta, "locs.rds"))
+dropped_locs <- read_rds(paste0(inDir_delta, "dropped_locs.rds"))
 
-locs_non <- LPD_non %>%
-  distinct(Coordinate, Latitude, Longitude) %>%
-  left_join(coords %>% select(Coordinate, lat_idx, lon_idx, grid_lat), by = "Coordinate")
+locs        <- locs %>% anti_join(dropped_locs, by = "Coordinate")
+locs_non    <- locs %>% filter(region == "non")
+locs_tropic <- locs %>% filter(region == "tropic")
 
-locs_tropic <- LPD_tropic %>%
-  distinct(Coordinate, Latitude, Longitude) %>%
-  left_join(coords %>% select(Coordinate, lat_idx, lon_idx), by = "Coordinate")
+base_years  <- sort(unique(deltas$base_year))
+year_offset <- 25L
 
+cat(sprintf("\nComparing %d locations (%d excluded for missing future climate)\n",
+            nrow(locs), nrow(dropped_locs)))
 
-# Add CPC 2022-2025
-unique_cells <- bind_rows(
-  locs_non    %>% distinct(lat_idx, lon_idx),
-  locs_tropic %>% distinct(lat_idx, lon_idx)
-) %>% distinct()
-
-for (y in 2022:2025) {
-  nc_tx <- nc_open(paste0(dataDir, "tmax/tmax.", y, ".nc"))
-  nc_tn <- nc_open(paste0(dataDir, "tmin/tmin.", y, ".nc"))
-  dates <- seq(as.Date(paste0(y, "-01-01")), by = "day", length.out = nc_tx$dim$time$len)
-  tx <- ncvar_get(nc_tx, "tmax"); tn <- ncvar_get(nc_tn, "tmin")
-  nc_close(nc_tx); nc_close(nc_tn)
-  tx[tx < -9.96e36] <- NA; tn[tn < -9.96e36] <- NA
-  cpc_data <- bind_rows(cpc_data,
-    lapply(seq_len(nrow(unique_cells)), function(j)
-      tibble(lat_idx = unique_cells$lat_idx[j],
-             lon_idx = unique_cells$lon_idx[j],
-             date    = dates,
-             tmax    = as.numeric(tx[unique_cells$lon_idx[j], unique_cells$lat_idx[j], ]),
-             tmin    = as.numeric(tn[unique_cells$lon_idx[j], unique_cells$lat_idx[j], ]))) %>%
-    bind_rows())
-  rm(tx, tn)
-}
-cpc_data <- cpc_data %>%
-  filter(!(month(date) == 2 & day(date) == 29)) %>%
-  arrange(lat_idx, lon_idx, date)
-
-# Thresholds & baseline SD 
+# Thresholds & baseline SD
 md_seq <- as.integer(format(seq(as.Date("1994-01-01"), as.Date("1994-12-31"), by = "day"), "%m%d"))
 n_md   <- length(md_seq)
 md_win <- lapply(seq_len(n_md), function(i) md_seq[((i - 1 + (-7:7)) %% n_md) + 1L])
@@ -108,20 +80,6 @@ baseline_sd <- cpc_data %>%
 cat(sprintf("\nMonthly-SD baseline: %d cells, n_months range [%d, %d] (expected 252)\n",
             nrow(baseline_sd),
             min(baseline_sd$n_months), max(baseline_sd$n_months)))
-
-# Add NEX grid indices.
-nex_lat <- seq(-59.875, 89.875, by = .25)
-nex_lon <- seq(.125, 359.875, by = .25)
-
-add_nex_idx <- function(locs) {
-  locs %>%
-    mutate(lon360      = ifelse(Longitude < 0, Longitude + 360, Longitude),
-           nex_lat_idx = sapply(Latitude, function(x) which.min(abs(nex_lat - x))),
-           nex_lon_idx = sapply(lon360,   function(x) which.min(abs(nex_lon - x))))
-}
-
-locs_non    <- add_nex_idx(locs_non)
-locs_tropic <- add_nex_idx(locs_tropic)
 
 # Create event rate functions
 flag3 <- function(x) {
@@ -191,9 +149,35 @@ ev_rates_tropic <- function(daily_thr, yrs, sd_tmax, sd_tmin) {
     Amin = mean(ann$Amin[ann$yr %in% yrs], na.rm = TRUE))
 }
 
-# Compute present and future predictors 
-gcms      <- c("GFDL-ESM4", "MRI-ESM2-0", "CanESM5")
-scenarios <- c("ssp126", "ssp245", "ssp370", "ssp585")
+# Daily series for one location. For a scenario, the observed days of the base
+# window are shifted forward 25 years and the matching monthly delta is added, so
+# present and future differ only by the GCM change signal.
+cpc_base <- cpc_data %>%
+  filter(year(date) >= min(base_years), year(date) <= max(base_years))
+
+daily_for <- function(loc, model_name, scenario_name) {
+  if (scenario_name == "current") {
+    cpc_data %>%
+      filter(lat_idx == loc$lat_idx, lon_idx == loc$lon_idx) %>%
+      select(date, tmax, tmin)
+  } else {
+    d_loc <- deltas %>%
+      filter(model == model_name, scenario == scenario_name,
+             nex_lat_idx == loc$nex_lat_idx, nex_lon_idx == loc$nex_lon_idx) %>%
+      select(base_year, month, d_tmax, d_tmin)
+    cpc_base %>%
+      filter(lat_idx == loc$lat_idx, lon_idx == loc$lon_idx) %>%
+      mutate(base_year = year(date), month = month(date), day = day(date)) %>%
+      left_join(d_loc, by = c("base_year", "month")) %>%
+      transmute(date = make_date(base_year + year_offset, month, day),
+                tmax = tmax + d_tmax,
+                tmin = tmin + d_tmin)
+  }
+}
+
+# Compute present and future predictors
+gcms      <- sort(unique(deltas$model))
+scenarios <- sort(unique(deltas$scenario))
 ev_cols_non    <- c("SDHW", "SDCS", "WDHW", "WDCS", "SNHW", "SNCS", "WNHW", "WNCS", "Amax", "Amin")
 ev_cols_tropic <- c("DHW", "DCS", "NHW", "NCS", "Amax", "Amin")
 
@@ -205,16 +189,10 @@ for (sc in c("current", scenarios)) {
 
   yrs <- if (sc == "current") 2006:2025 else 2031:2050
 
-  gcm_list <- if (sc == "current") {
-    list(cpc_data)
-  } else {
-    lapply(paste0(inDir_future, "ms_", gcms, "_", sc, ".rds"), read_rds)
-  }
-  lat_col <- if (sc == "current") "lat_idx"     else "nex_lat_idx"
-  lon_col <- if (sc == "current") "lon_idx"     else "nex_lon_idx"
+  gcm_ids <- if (sc == "current") NA_character_ else gcms
 
   # Non-tropic: compute event rates per GCM then average
-  gcm_mats_non <- lapply(gcm_list, function(gcm_data) {
+  gcm_mats_non <- lapply(gcm_ids, function(mo) {
     mat <- matrix(NA, nrow = nrow(locs_non), ncol = length(ev_cols_non),
                   dimnames = list(NULL, ev_cols_non))
     for (i in seq_len(nrow(locs_non))) {
@@ -224,8 +202,7 @@ for (sc in c("current", scenarios)) {
       thr_loc <- thresholds %>%
         filter(lat_idx == loc$lat_idx, lon_idx == loc$lon_idx) %>%
         select(md, starts_with("thr"))
-      daily <- gcm_data %>% filter(.data[[lat_col]] == loc[[lat_col]],
-                                   .data[[lon_col]] == loc[[lon_col]])
+      daily <- daily_for(loc, mo, sc)
       if (nrow(daily) == 0 || all(is.na(daily$tmax))) next
       daily_thr <- daily %>%
         mutate(md = month(date) * 100L + day(date)) %>%
@@ -237,7 +214,7 @@ for (sc in c("current", scenarios)) {
   all_res_non[[sc]] <- Reduce("+", gcm_mats_non) / length(gcm_mats_non)
 
   # Tropic: compute event rates per GCM then average
-  gcm_mats_tropic <- lapply(gcm_list, function(gcm_data) {
+  gcm_mats_tropic <- lapply(gcm_ids, function(mo) {
     mat <- matrix(NA, nrow = nrow(locs_tropic), ncol = length(ev_cols_tropic),
                   dimnames = list(NULL, ev_cols_tropic))
     for (i in seq_len(nrow(locs_tropic))) {
@@ -247,8 +224,7 @@ for (sc in c("current", scenarios)) {
       thr_loc <- thresholds %>%
         filter(lat_idx == loc$lat_idx, lon_idx == loc$lon_idx) %>%
         select(md, starts_with("thr"))
-      daily <- gcm_data %>% filter(.data[[lat_col]] == loc[[lat_col]],
-                                   .data[[lon_col]] == loc[[lon_col]])
+      daily <- daily_for(loc, mo, sc)
       if (nrow(daily) == 0 || all(is.na(daily$tmax))) next
       daily_thr <- daily %>%
         mutate(md = month(date) * 100L + day(date)) %>%

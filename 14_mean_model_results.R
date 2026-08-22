@@ -10,7 +10,7 @@
 # Directories.
 dataDir <- "0_data/"
 inDir   <- "8_mean_model_comparison/"
-outDir  <- "13_mean_model_results/"
+outDir  <- "14_mean_model_results/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
 

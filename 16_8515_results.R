@@ -1,17 +1,16 @@
 ##%######################################################%##
 #                                                          #
-####                   9505 results                     ####
+####                   8515 results                     ####
 #                                                          #
 ##%######################################################%##
 
-# This script calculates extreme climate events using 95th/5th percentile
-# thresholds and prepares data for Bayesian analyses.
-
+# This script produces the forest plot, PPC figure, and MCMC diagnostics table
+# for the bayesian analyses using 85th and 15th percentile threshold for extreme climate variables.
 
 # Directories.
 dataDir <- "0_data/"
 inDir   <- "2_calculate_amax_amin/"
-outDir  <- "17_9505_results/"
+outDir  <- "16_8515_results/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
 
@@ -22,10 +21,11 @@ print(t.start)
 
 # Load required libraries.
 library(tidyverse)
+library(brms)
+library(patchwork)
 library(lubridate)
 
 sessionInfo()
-
 
 # Read required data.
 LPD_biotime <- read_rds(paste0(inDir, "LPD_biotime.rds"))
@@ -44,7 +44,7 @@ consec3 <- function(x) {
   r <- rle(x); r$values <- r$values & (r$lengths >= 3); inverse.rle(r)
 }
 
-# Compute events with 95th/5th percentile threshold.
+# Compute events with 85th/15th percentile threshold.
 compute_cell_events <- function(cell_df) {
   cell_df <- cell_df %>% mutate(md = month(date) * 100L + day(date))
   b <- cell_df %>% filter(year(date) >= 1980, year(date) <= 2000)
@@ -54,8 +54,8 @@ compute_cell_events <- function(cell_df) {
 
   for (i in seq_len(n_md)) {
     mask   <- b$md %in% md_window[[i]]
-    q_tmax <- quantile(b$tmax[mask], c(0.05, 0.95), na.rm = TRUE)
-    q_tmin <- quantile(b$tmin[mask], c(0.05, 0.95), na.rm = TRUE)
+    q_tmax <- quantile(b$tmax[mask], c(0.15, 0.85), na.rm = TRUE)
+    q_tmin <- quantile(b$tmin[mask], c(0.15, 0.85), na.rm = TRUE)
     thr_tmax_cs[i] <- q_tmax[[1]]; thr_tmax_hw[i] <- q_tmax[[2]]
     thr_tmin_cs[i] <- q_tmin[[1]]; thr_tmin_hw[i] <- q_tmin[[2]]
   }
@@ -76,7 +76,7 @@ compute_cell_events <- function(cell_df) {
     select(date, tmax_hw_e, tmax_cs_e, tmin_hw_e, tmin_cs_e)
 }
 
-cat(sprintf("Computing 95/5 thresholds for %d grid cells...\n",
+cat(sprintf("Computing 85/15 thresholds for %d grid cells...\n",
             n_distinct(paste(cpc_data$lat_idx, cpc_data$lon_idx))))
 cpc_events <- cpc_data %>%
   group_by(lat_idx, lon_idx) %>%
@@ -167,9 +167,10 @@ LPD_biotime_tropic <- LPD_biotime_tropic %>% left_join(diel_lookup, by = c("rdb_
 LPD_biotime_non    <- LPD_biotime_non    %>% filter(Lambda != 0)
 LPD_biotime_tropic <- LPD_biotime_tropic %>% filter(Lambda != 0)
 
+
 # Save prepared data & clean up.
-saveRDS(object = LPD_biotime_non,    file = paste0(outDir, "LPD_biotime_non_9505.rds"))
-saveRDS(object = LPD_biotime_tropic, file = paste0(outDir, "LPD_biotime_tropic_9505.rds"))
+saveRDS(object = LPD_biotime_non,    file = paste0(outDir, "LPD_biotime_non_8515.rds"))
+saveRDS(object = LPD_biotime_tropic, file = paste0(outDir, "LPD_biotime_tropic_8515.rds"))
 
 t.end <- Sys.time()
 
