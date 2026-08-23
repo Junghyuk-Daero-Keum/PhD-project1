@@ -320,23 +320,6 @@ for (sc in scenarios) {
 }
 future_results[["p_current"]] <- realisation_prob(list(S_past))
 
-# Populations are classified by how often they are projected to grow, not by the
-# size of the projected change. 
-classify <- function(p) case_when(
-  is.na(p)   ~ NA_character_,
-  p >= 0.90  ~ "up_vl",
-  p >= 2/3   ~ "up_l",
-  p >  1/3   ~ "unclear",
-  p >  0.10  ~ "down_l",
-  TRUE       ~ "down_vl"
-)
-
-status_levels <- c("up_vl", "up_l", "unclear", "down_l", "down_vl")
-
-for (nm in c(paste0("p_", scenarios), "p_current")) {
-  future_results[[sub("^p_", "status_", nm)]] <- classify(future_results[[nm]])
-}
-
 # Tropical populations are reported as a whole, but northern and southern
 # non-tropical populations are kept apart because the two hemispheres diverge.
 future_results <- future_results %>%
@@ -347,43 +330,36 @@ future_results <- future_results %>%
 grp_levels   <- c("Non-tropical N", "Non-tropical S", "Tropical")
 panel_levels <- c("current", scenarios)
 
-count_tbl <- future_results %>%
-  pivot_longer(starts_with("status_"), names_to = "panel", values_to = "status") %>%
-  mutate(grp    = factor(grp, levels = grp_levels),
-         panel  = factor(sub("^status_", "", panel), levels = panel_levels),
-         status = factor(status, levels = status_levels)) %>%
-  count(grp, panel, status, .drop = FALSE) %>%
-  pivot_wider(names_from = status, values_from = n, values_fill = 0) %>%
-  mutate(n        = down_vl + down_l + unclear + up_l + up_vl,
-         increase = up_l + up_vl,
-         decrease = down_vl + down_l,
-         inc_dec  = if_else(decrease > 0,
-                            round(increase / decrease, 2), NA_real_)) %>%
-  arrange(grp, panel) %>%
-  select(grp, panel, n, down_vl, down_l, unclear, up_l, up_vl, inc_dec)
+p_long <- future_results %>%
+  pivot_longer(starts_with("p_"), names_to = "panel", values_to = "p") %>%
+  mutate(panel = factor(sub("^p_", "", panel), levels = panel_levels))
 
-cat("\n=== Category counts (inc_dec above 1 means increases outnumber decreases) ===\n")
-print(as.data.frame(count_tbl), row.names = FALSE)
+prob_tbl <- bind_rows(p_long, p_long %>% mutate(grp = "Global")) %>%
+  group_by(grp, panel) %>%
+  summarise(n = n(), mean_p = mean(p), .groups = "drop") %>%
+  mutate(grp = factor(grp, levels = c(grp_levels, "Global")),
+         mean_p = round(mean_p, 3)) %>%
+  arrange(grp, panel)
+
+cat("
+=== Mean probability of increase ===
+")
+print(as.data.frame(prob_tbl), row.names = FALSE)
 
 saveRDS(future_results, file = paste0(outDir, "future_results_nocturnal.rds"))
-write_csv(count_tbl, paste0(outDir, "category_counts_nocturnal.csv"))
+write_csv(prob_tbl, paste0(outDir, "mean_probability_nocturnal.csv"))
 
 # Plotting.
-# Shape carries the direction and fill carries how confident that direction is.
-shape_map <- c(up_vl = 24, up_l = 24, unclear = 21, down_l = 25, down_vl = 25)
-fill_map  <- c(up_vl = "#1f4ea1", up_l = "#7fb3e8", unclear = "white",
-               down_l = "#f2a0b5", down_vl = "#b00026")
-color_map <- c(up_vl = "#1f4ea1", up_l = "#3f7fbf", unclear = "black",
-               down_l = "#c9738c", down_vl = "#b00026")
+# Shape carries the direction and fill carries the probability of that direction
+pal_cols <- c("#e4002b", "#f26d6d", "#f7f7f7", "#6fa8dc", "#0f6fd1")
+pal_vals <- c(0, 0.25, 0.5, 0.75, 1)
 
 world_sf <- ne_countries(scale = "small", returnclass = "sf")
 coast_sf <- ne_coastline(scale = "small", returnclass = "sf")
 
 panel_plot <- function(df, label) {
-  df <- df %>% filter(!is.na(status)) %>%
-    mutate(status = factor(status, levels = status_levels))
-  cnt <- table(factor(df$status, levels = status_levels))
-  legend_lab <- setNames(as.character(as.integer(cnt)), status_levels)
+  df <- df %>% filter(!is.na(p)) %>%
+    mutate(dir = if_else(p >= 0.5, "up", "down"))
 
   ggplot() +
     geom_sf(data = world_sf, fill = "grey85", color = NA) +
@@ -392,62 +368,45 @@ panel_plot <- function(df, label) {
              linetype = "dashed", color = "grey40", linewidth = 0.3) +
     annotate("segment", x = -180, xend = 180, y = -23.5, yend = -23.5,
              linetype = "dashed", color = "grey40", linewidth = 0.3) +
-    geom_point(data = df, aes(x = Longitude, y = Latitude,
-                              shape = status, fill = status, color = status),
-               size = 2.6, stroke = 0.4) +
-    scale_shape_manual(name = " ", values = shape_map, labels = legend_lab,
-                       drop = FALSE) +
-    scale_fill_manual( name = " ", values = fill_map,  labels = legend_lab,
-                       drop = FALSE) +
-    scale_color_manual(name = " ", values = color_map, labels = legend_lab,
-                       drop = FALSE) +
+    geom_point(data = df, aes(x = Longitude, y = Latitude, shape = dir, fill = p),
+               size = 2.6, stroke = 0.4, color = "grey30") +
+    scale_shape_manual(values = c(up = 24, down = 25), guide = "none") +
+    scale_fill_gradientn(colours = pal_cols, values = pal_vals,
+                         limits = c(0, 1), guide = "none") +
     coord_sf(xlim = c(-180, 180), ylim = c(-60, 85), expand = FALSE) +
     annotate("text", x = -176, y = -55, label = label, hjust = 0, vjust = 0,
              fontface = "bold", size = 4.5) +
     theme_void(base_size = 11) +
-    theme(legend.position = "inside",
-          legend.position.inside = c(0.05, 0.275),
-          legend.justification.inside = c(0, 0),
-          legend.title = element_blank(),
-          legend.text  = element_text(size = 9),
-          legend.key.size = unit(0.4, "cm"),
-          panel.border = element_rect(color = "black", fill = NA, linewidth = 0.6),
+    theme(panel.border = element_rect(color = "black", fill = NA, linewidth = 0.6),
           plot.margin  = margin(2, 4, 2, 4))
 }
 
 # Key panel, placed beside the hindcast map to explain what the symbols mean.
-# Panel legends carry the counts, so only the bands are described here.
-key_df <- tibble(
-  status = factor(status_levels, levels = status_levels),
-  prob   = c("≥ 0.90", "0.66–0.90", "0.33–0.66", "0.10–0.33", "≤ 0.10"),
-  label  = c("Very likely increase", "Likely increase",
-             "About as likely as not", "Likely decrease", "Very likely decrease"),
-  y      = 5:1
-)
+key_df <- tibble(p = seq(0, 1, length.out = 201))
 
-key_plot <- ggplot(key_df) +
-  geom_point(aes(x = 0, y = y, shape = status, fill = status, color = status),
-             size = 4.5, stroke = 0.5) +
-  geom_text(aes(x = 0.10, y = y, label = prob),  hjust = 0, size = 4.9,
-            family = "Arial") +
-  geom_text(aes(x = 0.55, y = y, label = label), hjust = 0, size = 4.9,
-            family = "Arial", fontface = "bold") +
-  scale_shape_manual(values = shape_map, guide = "none") +
-  scale_fill_manual( values = fill_map,  guide = "none") +
-  scale_color_manual(values = color_map, guide = "none") +
-  scale_x_continuous(limits = c(-0.65, 1.85)) +
-  scale_y_continuous(limits = c(-0.1, 5.7)) +
+key_plot <- ggplot() +
+  geom_tile(data = key_df, aes(x = p * 2, y = 0, fill = p), height = 0.0875) +
+  scale_fill_gradientn(colours = pal_cols, values = pal_vals,
+                       limits = c(0, 1), guide = "none") +
+  annotate("text", x = c(0, 2), y = 0.21, label = c("0", "1"),
+           family = "Arial", size = 4.9) +
+  annotate("text", x = 0, y = 0.47, label = "Probability of increase",
+           hjust = 0, family = "Arial", fontface = "bold", size = 4.9) +
+  annotate("point", x = c(-0.09, 2.09), y = 0, shape = c(25, 24),
+           fill = "white", color = "black", size = 4.5, stroke = 0.5) +
+  scale_x_continuous(limits = c(-0.13, 2.85)) +
+  scale_y_continuous(limits = c(-0.13, 3.10)) +
   theme_void(base_size = 11, base_family = "Arial") +
   theme(plot.margin = margin(2, 4, 4, 4))
 
 panels <- list()
 for (sc in scenarios) {
   d <- future_results %>%
-    transmute(Latitude, Longitude, status = .data[[paste0("status_", sc)]])
+    transmute(Latitude, Longitude, p = .data[[paste0("p_", sc)]])
   panels[[sc]] <- panel_plot(d, toupper(sc))
 }
 d_cur <- future_results %>%
-  transmute(Latitude, Longitude, status = status_current)
+  transmute(Latitude, Longitude, p = p_current)
 panels[["current"]] <- panel_plot(d_cur, "2006-2025")
 
 # Layout: hindcast panel top left with the key beside it; SSPs in 2x2 below.
