@@ -279,14 +279,12 @@ summed_lambda_all <- function(pred_all) {
 
 # Build predictors and summed lambdas for every model x scenario.
 cat("\n=== Building future predictors ===\n")
-pred_future <- list()
 S_future    <- list()
 
 for (sc in scenarios) {
   for (mo in models) {
     cat(sprintf("  %s %s ...\n", mo, sc))
     p <- build_predictors_all(mo, sc, locs)
-    pred_future[[paste(mo, sc)]] <- p
     S_future[[paste(mo, sc)]]    <- summed_lambda_all(p)
   }
 }
@@ -346,7 +344,6 @@ cat("
 ")
 print(as.data.frame(prob_tbl), row.names = FALSE)
 
-saveRDS(future_results, file = paste0(outDir, "future_results_diurnal.rds"))
 write_csv(prob_tbl, paste0(outDir, "mean_probability_diurnal.csv"))
 
 # Plotting.

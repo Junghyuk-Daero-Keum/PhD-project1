@@ -9,7 +9,6 @@
 # For tropical area, see next script.
 
 # Directories.
-dataDir <- "0_data/"
 inDir   <- "2_calculate_amax_amin/"
 outDir  <- "3_calculate_extreme_climate_event_non-tropic/"
 

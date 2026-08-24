@@ -9,7 +9,6 @@
 
 
 # Directories.
-dataDir <- "0_data/"
 inDir   <- "5_extract_species_diel_pattern/"
 outDir  <- "13_bayesian_analyses_0/"
 

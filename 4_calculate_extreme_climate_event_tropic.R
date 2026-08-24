@@ -8,7 +8,6 @@
 # and calculates extreme climate variables.
 
 # Directories.
-dataDir <- "0_data/"
 inDir   <- "2_calculate_amax_amin/"
 outDir  <- "4_calculate_extreme_climate_event_tropic/"
 

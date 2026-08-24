@@ -8,7 +8,6 @@
 
 
 # Directories.
-dataDir          <- "0_data/"
 inDir_LPD_biotime<- "5_extract_species_diel_pattern/"
 inDir_amean      <- "2_calculate_amax_amin/"
 inDir_bayesian   <- "6_bayesian_analyses/"
@@ -206,7 +205,6 @@ saveRDS(fitA_tropic_D, file = paste0(outDir, "fitA_tropic_D.rds"))
 saveRDS(fitA_tropic_N, file = paste0(outDir, "fitA_tropic_N.rds"))
 
 write_csv(summary_tbl, paste0(outDir, "model_comparison_summary.csv"))
-saveRDS(summary_tbl,   paste0(outDir, "model_comparison_summary.rds"))
 
 
 # Clean up.

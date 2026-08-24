@@ -8,7 +8,6 @@
 # for the bayesian analyses for the mean model.
 
 # Directories.
-dataDir <- "0_data/"
 inDir   <- "8_mean_model_comparison/"
 outDir  <- "14_mean_model_results/"
 

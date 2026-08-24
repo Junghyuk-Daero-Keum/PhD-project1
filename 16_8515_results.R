@@ -21,8 +21,6 @@ print(t.start)
 
 # Load required libraries.
 library(tidyverse)
-library(brms)
-library(patchwork)
 library(lubridate)
 
 sessionInfo()

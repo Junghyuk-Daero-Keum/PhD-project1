@@ -132,8 +132,6 @@ nex_models <- tibble(
 scenarios <- c("ssp126", "ssp245", "ssp370", "ssp585")
 
 # The base window is mapped forward by 25 years: 2001-01 -> 2026-01, ..., 2025-12 -> 2050-12.
-# It starts 4 years before the first projected transition (2031) so that the five-year
-# windows used for dAmax and dAmin are complete from the first projected year.
 base_years  <- 2001:2025
 year_offset <- 25L
 

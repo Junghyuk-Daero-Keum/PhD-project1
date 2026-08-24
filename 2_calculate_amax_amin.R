@@ -268,9 +268,7 @@ monthly_means_baseline <- cpc_data %>%
 baseline <- monthly_means_baseline %>%
   group_by(lat_idx, lon_idx) %>%
   summarise(
-    baseline_mean_tmax = mean(monthly_tmax),
     baseline_sd_tmax   = sd(monthly_tmax),
-    baseline_mean_tmin = mean(monthly_tmin),
     baseline_sd_tmin   = sd(monthly_tmin),
     n_months           = n(),
     .groups = "drop"
@@ -315,7 +313,6 @@ LPD_biotime <- LPD_biotime %>%
 saveRDS(object = LPD_biotime, file = paste0(outDir, "LPD_biotime.rds"))
 saveRDS(object = coords,      file = paste0(outDir, "coords.rds"))
 saveRDS(object = cpc_data,    file = paste0(outDir, "cpc_data.rds"))
-saveRDS(object = baseline,    file = paste0(outDir, "baseline.rds"))
 
 t.end <- Sys.time()
 
