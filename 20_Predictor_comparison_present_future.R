@@ -249,33 +249,42 @@ summarise_res <- function(all_res, ev_cols, scenarios) {
     mutate(across(where(is.numeric), ~ round(.x, 3)))
 }
 
-result_non    <- summarise_res(all_res_non,    ev_cols_non,    scenarios)
-result_tropic <- summarise_res(all_res_tropic, ev_cols_tropic, scenarios)
+# Non-tropical rows are split by hemisphere; row order matches locs_non.
+idx_N <- which(locs_non$Latitude > 0)
+idx_S <- which(locs_non$Latitude < 0)
 
-cat("\n\n=== Non-tropic: mean predictor values (present / future) ===\n")
-print(result_non, n = Inf)
+cat(sprintf("\nNon-tropic locations: %d north, %d south | Tropic: %d\n",
+            length(idx_N), length(idx_S), nrow(locs_tropic)))
 
-cat("\n=== Non-tropic: change (future - current) ===\n")
-cur_non <- result_non %>% filter(scenario == "current") %>%
-  select(all_of(ev_cols_non)) %>% unlist()
-result_non %>%
-  filter(scenario != "current") %>%
-  mutate(across(all_of(ev_cols_non), ~ round(.x - cur_non[[cur_column()]], 3))) %>%
-  print(n = Inf)
+subset_rows <- function(all_res, idx) lapply(all_res, function(m) m[idx, , drop = FALSE])
 
-cat("\n\n=== Tropic: mean predictor values (present / future) ===\n")
-print(result_tropic, n = Inf)
+result_non    <- summarise_res(all_res_non,                     ev_cols_non,    scenarios)
+result_non_N  <- summarise_res(subset_rows(all_res_non, idx_N), ev_cols_non,    scenarios)
+result_non_S  <- summarise_res(subset_rows(all_res_non, idx_S), ev_cols_non,    scenarios)
+result_tropic <- summarise_res(all_res_tropic,                  ev_cols_tropic, scenarios)
 
-cat("\n=== Tropic: change (future - current) ===\n")
-cur_tropic <- result_tropic %>% filter(scenario == "current") %>%
-  select(all_of(ev_cols_tropic)) %>% unlist()
-result_tropic %>%
-  filter(scenario != "current") %>%
-  mutate(across(all_of(ev_cols_tropic), ~ round(.x - cur_tropic[[cur_column()]], 3))) %>%
-  print(n = Inf)
+report_res <- function(res, ev_cols, label) {
+  cat(sprintf("\n\n=== %s: mean predictor values (present / future) ===\n", label))
+  print(res, n = Inf)
+
+  cat(sprintf("\n=== %s: change (future - current) ===\n", label))
+  cur <- res %>% filter(scenario == "current") %>%
+    select(all_of(ev_cols)) %>% unlist()
+  res %>%
+    filter(scenario != "current") %>%
+    mutate(across(all_of(ev_cols), ~ round(.x - cur[[cur_column()]], 3))) %>%
+    print(n = Inf)
+}
+
+report_res(result_non,    ev_cols_non,    "Non-tropic (all)")
+report_res(result_non_N,  ev_cols_non,    "Non-tropic (north)")
+report_res(result_non_S,  ev_cols_non,    "Non-tropic (south)")
+report_res(result_tropic, ev_cols_tropic, "Tropic")
 
 # Save prepared data & clean up.
 write_csv(result_non,    paste0(outDir, "predictor_comparison_non.csv"))
+write_csv(result_non_N,  paste0(outDir, "predictor_comparison_non_north.csv"))
+write_csv(result_non_S,  paste0(outDir, "predictor_comparison_non_south.csv"))
 write_csv(result_tropic, paste0(outDir, "predictor_comparison_tropic.csv"))
 
 t.end <- Sys.time()

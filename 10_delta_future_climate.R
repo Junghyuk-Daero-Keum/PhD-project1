@@ -131,12 +131,12 @@ nex_models <- tibble(
 
 scenarios <- c("ssp126", "ssp245", "ssp370", "ssp585")
 
-# The base window is mapped forward by 25 years: 2001-01 -> 2026-01, ..., 2025-12 -> 2050-12.
-base_years  <- 2001:2025
+# The base window is mapped forward by 25 years: 2002-01 -> 2027-01, ..., 2025-12 -> 2050-12.
+base_years  <- 2002:2025
 year_offset <- 25L
 
 # NEX-GDDP historical runs end in 2014, so the required years span two experiments.
-hist_years <- 2001:2014
+hist_years <- 2002:2014
 ssp_years  <- 2015:2050
 
 # Download one model/experiment/year/variable .nc and extract data at population cells.
