@@ -348,15 +348,32 @@ write_csv(prob_tbl, paste0(outDir, "mean_probability_diurnal.csv"))
 
 # Plotting.
 # Shape carries the direction and fill carries the probability of that direction
-pal_cols <- c("#e4002b", "#f26d6d", "#f7f7f7", "#6fa8dc", "#0f6fd1")
-pal_vals <- c(0, 0.25, 0.5, 0.75, 1)
+cat_levels <- c("up_vl", "up_l", "unclear", "down_l", "down_vl")
+cat_labels <- c("Very likely increase", "Likely increase",
+                "About as likely as not", "Likely decrease", "Very likely decrease")
+cat_ranges <- c("≥ 0.90", "0.66–0.90", "0.33–0.66",
+                "0.10–0.33", "≤ 0.10")
+cat_cols   <- c(up_vl = "#024ed4", up_l = "#93c4f7", unclear = "#ffffff",
+                down_l = "#f9a8bf", down_vl = "#d10000")
+cat_lines  <- c(up_vl = "grey30", up_l = "grey30", unclear = "grey20",
+                down_l = "grey30", down_vl = "grey30")
+cat_shapes <- c(up_vl = 24, up_l = 24, unclear = 21, down_l = 25, down_vl = 25)
+
+classify <- function(p) {
+  factor(case_when(p >= 0.90 ~ "up_vl",
+                   p >= 2/3  ~ "up_l",
+                   p >  1/3  ~ "unclear",
+                   p >  0.10 ~ "down_l",
+                   TRUE      ~ "down_vl"),
+         levels = cat_levels)
+}
 
 world_sf <- ne_countries(scale = "small", returnclass = "sf")
 coast_sf <- ne_coastline(scale = "small", returnclass = "sf")
 
 panel_plot <- function(df, label) {
   df <- df %>% filter(!is.na(p)) %>%
-    mutate(dir = if_else(p >= 0.5, "up", "down"))
+    mutate(cat = classify(p))
 
   ggplot() +
     geom_sf(data = world_sf, fill = "grey85", color = NA) +
@@ -365,11 +382,12 @@ panel_plot <- function(df, label) {
              linetype = "dashed", color = "grey40", linewidth = 0.3) +
     annotate("segment", x = -180, xend = 180, y = -23.5, yend = -23.5,
              linetype = "dashed", color = "grey40", linewidth = 0.3) +
-    geom_point(data = df, aes(x = Longitude, y = Latitude, shape = dir, fill = p),
-               size = 2.6, stroke = 0.4, color = "grey30") +
-    scale_shape_manual(values = c(up = 24, down = 25), guide = "none") +
-    scale_fill_gradientn(colours = pal_cols, values = pal_vals,
-                         limits = c(0, 1), guide = "none") +
+    geom_point(data = df, aes(x = Longitude, y = Latitude, shape = cat,
+                              fill = cat, color = cat),
+               size = 2.6, stroke = 0.25) +
+    scale_shape_manual(values = cat_shapes, guide = "none") +
+    scale_fill_manual(values = cat_cols, guide = "none") +
+    scale_color_manual(values = cat_lines, guide = "none") +
     coord_sf(xlim = c(-180, 180), ylim = c(-60, 85), expand = FALSE) +
     annotate("text", x = -176, y = -55, label = label, hjust = 0, vjust = 0,
              fontface = "bold", size = 4.5) +
@@ -379,19 +397,22 @@ panel_plot <- function(df, label) {
 }
 
 # Key panel, placed beside the hindcast map to explain what the symbols mean.
-key_df <- tibble(p = seq(0, 1, length.out = 201))
+key_df <- tibble(cat = factor(cat_levels, levels = cat_levels),
+                 lab = cat_labels,
+                 rng = cat_ranges,
+                 y   = seq(2.25, 0, length.out = 5))
 
-key_plot <- ggplot() +
-  geom_tile(data = key_df, aes(x = p * 2, y = 0, fill = p), height = 0.0875) +
-  scale_fill_gradientn(colours = pal_cols, values = pal_vals,
-                       limits = c(0, 1), guide = "none") +
-  annotate("text", x = c(0, 2), y = 0.21, label = c("0", "1"),
-           family = "Arial", size = 4.9) +
-  annotate("text", x = 0, y = 0.47, label = "Probability of increase",
-           hjust = 0, family = "Arial", fontface = "bold", size = 4.9) +
-  annotate("point", x = c(-0.09, 2.09), y = 0, shape = c(25, 24),
-           fill = "white", color = "black", size = 4.5, stroke = 0.5) +
-  scale_x_continuous(limits = c(-0.13, 2.85)) +
+key_plot <- ggplot(key_df) +
+  geom_point(aes(x = 0, y = y, shape = cat, fill = cat, color = cat),
+             size = 4.5, stroke = 0.4) +
+  geom_text(aes(x = 0.12, y = y, label = rng), hjust = 0,
+            family = "Arial", size = 4.9) +
+  geom_text(aes(x = 0.64, y = y, label = lab), hjust = 0,
+            family = "Arial", fontface = "bold", size = 4.9) +
+  scale_shape_manual(values = cat_shapes, guide = "none") +
+  scale_fill_manual(values = cat_cols, guide = "none") +
+  scale_color_manual(values = cat_lines, guide = "none") +
+  scale_x_continuous(limits = c(-0.01, 2.97)) +
   scale_y_continuous(limits = c(-0.13, 3.10)) +
   theme_void(base_size = 11, base_family = "Arial") +
   theme(plot.margin = margin(2, 4, 4, 4))
