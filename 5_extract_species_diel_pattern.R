@@ -116,8 +116,17 @@ saveRDS(LPD_biotime_tropic, file = paste0(outDir, "LPD_biotime_tropic_0.rds"))
 LPD_biotime_non    <- LPD_biotime_non    %>% filter(Lambda != 0)
 LPD_biotime_tropic <- LPD_biotime_tropic %>% filter(Lambda != 0)
 
+# Number of lambda estimates per population (time series).
+bind_rows(LPD_biotime_non, LPD_biotime_tropic) %>%
+  count(Time_series_id) %>%
+  summarise(Mean = mean(n), Min = min(n), Max = max(n)) %>%
+  print()
+
 
 # Save prepared data & clean up.
+write_csv(LPD_biotime_non,    paste0(outDir, "LPD_biotime_non.csv"))
+write_csv(LPD_biotime_tropic, paste0(outDir, "LPD_biotime_tropic.csv"))
+
 saveRDS(LPD_biotime_non,    file = paste0(outDir, "LPD_biotime_non.rds"))
 saveRDS(LPD_biotime_tropic, file = paste0(outDir, "LPD_biotime_tropic.rds"))
 

@@ -71,6 +71,24 @@ cat("\n=== brms: tropic     (Diurnal)   ===\n"); print(summary(fit_tropic_D))
 cat("\n=== brms: tropic     (Nocturnal) ===\n"); print(summary(fit_tropic_N))
 
 
+# Population size change (%) per one-SD increase in ΔAmax, using each subset's own SD.
+amax_pct <- function(fit, data, label) {
+  b <- fixef(fit)["ΔAmax", c("Estimate", "Q2.5", "Q97.5")]
+  s <- sd(data$`ΔAmax`)
+  tibble(Subset   = label,
+         SD_ΔAmax = s,
+         Estimate = (10^(b[1] * s) - 1) * 100,
+         Q2.5     = (10^(b[2] * s) - 1) * 100,
+         Q97.5    = (10^(b[3] * s) - 1) * 100)
+}
+
+cat("\n=== Population size change (%) per one-SD increase in ΔAmax ===\n")
+print(bind_rows(
+  amax_pct(fit_non,   LPD_biotime_non,   "non-tropic (all)"),
+  amax_pct(fit_non_D, LPD_biotime_non_D, "non-tropic (Diurnal)")
+))
+
+
 # VIF check via frequentist lme counterparts.
 # Same fixed-effect structure as the brms models; vif() flags collinear predictors.
 fixed_non <- Lambda ~ `ΔAmax` + `ΔAmin` +
