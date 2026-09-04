@@ -36,7 +36,7 @@ gard <- st_read(paste0(dataDir, "Gard_1_7_ranges.shp"), quiet = TRUE)
 gard$one <- 1L
 
 r_template <- raster::raster(raster::extent(-180, 180, -90, 90),
-                             resolution = 1,
+                             resolution = 0.5,
                              crs = "+proj=longlat +datum=WGS84")
 
 richness <- rast(fasterize(gard, r_template, field = "one", fun = "sum"))
@@ -45,16 +45,17 @@ names(richness) <- "richness"
 rich_df <- as.data.frame(richness, xy = TRUE, na.rm = TRUE)
 
 # Weights based on each 5-degree latitude band 
-band_width <- 5
+band_width  <- 5
+band_breaks <- sort(unique(c(seq(-90, 90, band_width), -23.5, 23.5)))
 
 bands <- rich_df %>%
-  mutate(band = floor(y / band_width)) %>%
+  mutate(band = cut(y, band_breaks, right = FALSE)) %>%
   group_by(band) %>%
   summarise(richness = sum(richness), .groups = "drop") %>%
   mutate(share = richness / sum(richness))
 
 locs <- future_results %>%
-  mutate(band = floor(Latitude / band_width))
+  mutate(band = cut(Latitude, band_breaks, right = FALSE))
 
 n_band <- count(locs, band, name = "n_loc")
 

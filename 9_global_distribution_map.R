@@ -86,11 +86,11 @@ map_plot <- ggplot() +
 # Latitude density: dataset points vs richness-weighted cell latitudes.
 dens_df <- bind_rows(
   locs    %>% transmute(lat = Latitude, w = 1,        type = "Population locations"),
-  rich_df %>% transmute(lat = y,        w = richness, type = "Species richness")
+  rich_df %>% transmute(lat = y,        w = richness, type = "Expected distribution")
 )
 
-fills <- c("Population locations" = "#4ebd06",
-           "Species richness"     = "#7520f5")
+fills <- c("Population locations"  = "#4ebd06",
+           "Expected distribution" = "#7520f5")
 
 dens_plot <- ggplot(dens_df, aes(y = lat, weight = w,
                                  fill = type, color = type)) +
