@@ -13,7 +13,7 @@
 # Directories.
 inDir_delta <- "10_delta_future_climate/"
 inDir_fit   <- "6_bayesian_analyses/"
-outDir      <- "21_future_map_diurnal/"
+outDir      <- "22_future_map_diurnal/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
 

@@ -10,7 +10,7 @@
 
 # Directories.
 inDir   <- "6_bayesian_analyses/"
-outDir  <- "12_bayesian_forest_plot/"
+outDir  <- "13_bayesian_forest_plot/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
 

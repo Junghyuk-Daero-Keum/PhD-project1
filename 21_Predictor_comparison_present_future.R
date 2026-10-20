@@ -10,7 +10,7 @@
 
 # Directories.
 inDir_delta  <- "10_delta_future_climate/"
-outDir       <- "20_Predictor_comparison_present_future/"
+outDir       <- "21_Predictor_comparison_present_future/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
 

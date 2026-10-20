@@ -1,16 +1,16 @@
 ##%######################################################%##
 #                                                          #
-####         8515 bayesian analyses and results         ####
+####              Bayesian analyses with 0              ####
 #                                                          #
 ##%######################################################%##
 
-# This script fits Bayesian models and produces the forest plot, PPC figure,
-# and MCMC diagnostics table using 85th/15th percentile extreme climate variables.
+# This script produces the forest plot, PPC figure, and MCMC diagnostics table
+# for the bayesian analyses with the dataset containing data with lambda = 0.
 
 
 # Directories.
-inDir  <- "16_8515_results/"
-outDir <- "17_8515_bayes/"
+inDir   <- "5_extract_species_diel_pattern/"
+outDir  <- "14_bayesian_analyses_0/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
 
@@ -22,15 +22,15 @@ print(t.start)
 # Load required libraries.
 library(tidyverse)
 library(brms)
+library(patchwork)
 library(nlme)
 library(car)
-library(patchwork)
 
 sessionInfo()
 
-# Read required data.
-LPD_biotime_non    <- read_rds(paste0(inDir, "LPD_biotime_non_8515.rds"))
-LPD_biotime_tropic <- read_rds(paste0(inDir, "LPD_biotime_tropic_8515.rds"))
+# Read required data (Lambda = 0 rows retained).
+LPD_biotime_non    <- read_rds(paste0(inDir, "LPD_biotime_non_0.rds"))
+LPD_biotime_tropic <- read_rds(paste0(inDir, "LPD_biotime_tropic_0.rds"))
 
 # Subset by diel pattern.
 LPD_biotime_non_D    <- LPD_biotime_non    %>% filter(Activity_time == "Diurnal")
@@ -38,7 +38,8 @@ LPD_biotime_non_N    <- LPD_biotime_non    %>% filter(Activity_time == "Nocturna
 LPD_biotime_tropic_D <- LPD_biotime_tropic %>% filter(Activity_time == "Diurnal")
 LPD_biotime_tropic_N <- LPD_biotime_tropic %>% filter(Activity_time == "Nocturnal")
 
-# Model formulas.
+
+# Model formulas (identical to script 6).
 formula_non <- Lambda ~ `ΔAmax` + `ΔAmin` +
   SDHW + SDCS + WDHW + WDCS + SNHW + SNCS + WNHW + WNCS +
   (1 | Binomial) + (1 | Coordinate) + (1 | Time_series_id)
@@ -66,7 +67,8 @@ cat("\n=== brms: tropic     (all)       ===\n"); print(summary(fit_tropic))
 cat("\n=== brms: tropic     (Diurnal)   ===\n"); print(summary(fit_tropic_D))
 cat("\n=== brms: tropic     (Nocturnal) ===\n"); print(summary(fit_tropic_N))
 
-# VIF check.
+
+# VIF check via frequentist lme counterparts.
 fixed_non    <- Lambda ~ `ΔAmax` + `ΔAmin` +
   SDHW + SDCS + WDHW + WDCS + SNHW + SNCS + WNHW + WNCS
 fixed_tropic <- Lambda ~ `ΔAmax` + `ΔAmin` + DHW + DCS + NHW + NCS
@@ -209,7 +211,7 @@ combined <- title_block("Non-tropic") /
                           0.8,
                           parts_tropic$n_cont + 0.8, parts_tropic$n_bin))
 
-ggsave(paste0(outDir, "bayesian_forest_8515.png"),
+ggsave(paste0(outDir, "bayesian_forest_0.png"),
        combined, width = 11, height = 10, dpi = 300, bg = "white")
 
 # PPC.
@@ -232,7 +234,7 @@ ppc_combined <-
   plot_layout(guides = "collect") &
   theme(legend.position = "bottom")
 
-ggsave(paste0(outDir, "ppc_8515.png"),
+ggsave(paste0(outDir, "ppc_0.png"),
        ppc_combined, width = 12, height = 7, dpi = 300, bg = "white")
 
 # MCMC diagnostics table.
@@ -271,12 +273,13 @@ diag_tbl <- bind_rows(
          Bulk_ESS = round(Bulk_ESS),
          Tail_ESS = round(Tail_ESS))
 
-write_csv(diag_tbl, paste0(outDir, "mcmc_diagnostics_8515.csv"))
+write_csv(diag_tbl, paste0(outDir, "mcmc_diagnostics_0.csv"))
 
 cat("\n=== MCMC diagnostics summary ===\n")
-cat(sprintf("  Max Rhat:     %.3f\n", max(diag_tbl$Rhat,     na.rm = TRUE)))
-cat(sprintf("  Min Bulk_ESS: %d\n",   min(diag_tbl$Bulk_ESS, na.rm = TRUE)))
-cat(sprintf("  Min Tail_ESS: %d\n",   min(diag_tbl$Tail_ESS, na.rm = TRUE)))
+cat(sprintf("  Max Rhat:          %.3f\n", max(diag_tbl$Rhat,     na.rm = TRUE)))
+cat(sprintf("  Min Bulk_ESS:      %d\n",   min(diag_tbl$Bulk_ESS, na.rm = TRUE)))
+cat(sprintf("  Min Tail_ESS:      %d\n",   min(diag_tbl$Tail_ESS, na.rm = TRUE)))
+
 
 # Clean up.
 t.end <- Sys.time()

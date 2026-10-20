@@ -11,7 +11,7 @@
 # Directories.
 dataDir <- "0_data/"
 inDir   <- "2_calculate_amax_amin/"
-outDir  <- "18_9505_results/"
+outDir  <- "19_9505_results/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
 

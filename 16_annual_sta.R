@@ -9,7 +9,7 @@
 # Directories.
 inDir_loc <- "5_extract_species_diel_pattern/"
 inDir_cpc <- "2_calculate_amax_amin/"
-outDir    <- "15_annual_sta/"
+outDir    <- "16_annual_sta/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
 

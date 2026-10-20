@@ -12,7 +12,7 @@
 # Directories.
 dataDir <- "0_data/"
 inDir   <- "11_future_map/"
-outDir  <- "23_richness_weighted_projection/"
+outDir  <- "24_richness_weighted_projection/"
 
 if (!dir.exists(outDir)) dir.create(outDir)
 
